@@ -41,6 +41,7 @@ class Partner extends models.Model {
     fecha = fields.Date();
     fecha_hora = fields.Datetime();
     child_ids = fields.One2many({ relation: "res.partner", relation_field: "parent_id" });
+    tag_ids = fields.Many2many({ relation: "res.partner" });
 
     _records = [
         // `child_ids` se declara explícito: el mock NO lo puebla desde la relación
@@ -391,6 +392,130 @@ describe("applyProposal — one2many", () => {
         });
         expect(ok.status).toBe("applied");
         expect(".o_field_widget[name=child_ids] .o_data_row").toHaveCount(2);
+    });
+
+    test("una fila cuyo update falla se saca de la lista", async () => {
+        const assistant = await mountPartnerForm();
+        // `name` has no onchange: the line's `_update` is made to fail by hand.
+        const list = assistant.getActiveRecord().data.child_ids;
+        const addNewRecord = list.addNewRecord.bind(list);
+        list.addNewRecord = async (params) => {
+            const line = await addNewRecord(params);
+            line._update = async () => {
+                throw new Error("el update de la línea falló");
+            };
+            return line;
+        };
+        const ok = await applyAndRender(assistant, { child_ids: [[0, false, { name: "Nueva" }]] });
+        expect(ok.skipped).toEqual([{ field: "child_ids", reason: "error" }]);
+        expect(".o_field_widget[name=child_ids] .o_data_row").toHaveCount(1);
+        expect(await assistant.getActiveRecord().isDirty()).toBe(false);
+    });
+});
+
+describe("applyProposal — one2many como etiquetas", () => {
+    /* The Remitos of a stock.picking in Prodel: a one2many with
+     * `widget="many2many_tags"`. Its rows only load `display_name`, so a new
+     * line with `name` reached Odoo's `_update` with a field it does not know:
+     * "Cannot read properties of undefined (reading 'type')", and a blank row
+     * left in the form. */
+    const tagsArch = (options = "") => `
+        <form>
+            <field name="name"/>
+            <field name="child_ids" widget="many2many_tags" ${options}/>
+            <field name="tag_ids" widget="many2many_tags"/>
+        </form>`;
+
+    async function mountTagsForm(options) {
+        await mountView({ type: "form", resModel: "res.partner", resId: 1, arch: tagsArch(options) });
+        return getService("tuquiAssistant");
+    }
+
+    test("una etiqueta nueva entra en memoria y se crea al guardar", async () => {
+        onRpc("web_save", ({ args }) => {
+            expect.step(args[1].child_ids.filter((c) => c[0] === 0).map((c) => c[2].name).join(","));
+        });
+        const assistant = await mountTagsForm();
+        const ok = await applyAndRender(assistant, {
+            child_ids: [[0, false, { name: "0009-00030244" }]],
+        });
+        expect(ok.status).toBe("applied");
+        expect(".o_field_widget[name=child_ids] .o_tag").toHaveCount(2);
+        const line = assistant.getActiveRecord().data.child_ids.records.at(-1);
+        expect(line.data.display_name).toBe("0009-00030244");
+
+        await contains(".o_form_button_save").click();
+        expect.verifySteps(["0009-00030244"]);
+    });
+
+    test("con no_create no se agrega y el form queda limpio", async () => {
+        const assistant = await mountTagsForm(`options="{'no_create': True}"`);
+        const ok = await applyAndRender(assistant, {
+            child_ids: [[0, false, { name: "0009-00030244" }]],
+        });
+        expect(ok.status).not.toBe("applied");
+        expect(ok.skipped).toEqual([{ field: "child_ids", reason: "not_in_form" }]);
+        const record = assistant.getActiveRecord();
+        expect(record.data.child_ids.count).toBe(1);
+        expect(await record.isDirty()).toBe(false);
+    });
+
+    test("una línea con más campos que el de la etiqueta no se agrega", async () => {
+        const assistant = await mountTagsForm();
+        const ok = await applyAndRender(assistant, {
+            child_ids: [[0, false, { name: "0009-00030244", email: "x@example.com" }]],
+        });
+        expect(ok.skipped).toEqual([{ field: "child_ids", reason: "not_in_form" }]);
+        expect(".o_field_widget[name=child_ids] .o_tag").toHaveCount(1);
+    });
+
+    test("con create en falso no se agrega", async () => {
+        const assistant = await mountTagsForm(`options="{'create': False}"`);
+        const ok = await applyAndRender(assistant, {
+            child_ids: [[0, false, { name: "0009-00030244" }]],
+        });
+        expect(ok.skipped).toEqual([{ field: "child_ids", reason: "not_in_form" }]);
+        expect(".o_field_widget[name=child_ids] .o_tag").toHaveCount(1);
+    });
+
+    test("si entra una de dos líneas, el resultado lo dice", async () => {
+        const assistant = await mountTagsForm();
+        const ok = await applyAndRender(assistant, {
+            child_ids: [
+                [0, false, { name: "0009-00030244" }],
+                [0, false, { name: "0009-00030245", email: "x@example.com" }],
+            ],
+        });
+        expect(ok.status).toBe("partial");
+        expect(ok.applied).toEqual(["child_ids"]);
+        expect(ok.skipped).toEqual([{ field: "child_ids", reason: "not_in_form" }]);
+        expect(ok.message).toInclude("1 of 2");
+        expect(".o_field_widget[name=child_ids] .o_tag").toHaveCount(2);
+    });
+
+    test("un cambio a una fila con un campo que no carga no rompe el form", async () => {
+        const assistant = await mountTagsForm();
+        const ok = await applyAndRender(assistant, { child_ids: [[1, 3, { name: "Otra" }]] });
+        expect(ok.skipped).toEqual([{ field: "child_ids", reason: "not_in_form" }]);
+        expect(".o_field_widget[name=child_ids] .o_tag").toHaveText("Sucursal");
+        expect(await assistant.getActiveRecord().isDirty()).toBe(false);
+    });
+
+    test("en un many2many una etiqueta nueva no se agrega", async () => {
+        // The tag may already exist: saving a new record would duplicate it.
+        const assistant = await mountTagsForm();
+        const ok = await applyAndRender(assistant, { tag_ids: [[0, false, { name: "VIP" }]] });
+        expect(ok.skipped).toEqual([{ field: "tag_ids", reason: "not_in_form" }]);
+        expect(".o_field_widget[name=tag_ids] .o_tag").toHaveCount(0);
+        expect(await assistant.getActiveRecord().isDirty()).toBe(false);
+    });
+
+    test("la definición del campo de la etiqueta no queda en la lista", async () => {
+        const assistant = await mountTagsForm();
+        await applyAndRender(assistant, { child_ids: [[0, false, { name: "0009-00030244" }]] });
+        const list = assistant.getActiveRecord().data.child_ids;
+        expect(Object.keys(list.fields)).not.toInclude("name");
+        expect(list.records.at(-1).fields.name.type).toBe("char");
     });
 });
 

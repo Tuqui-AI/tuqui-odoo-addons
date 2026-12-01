@@ -4,6 +4,9 @@ import { mockTimeZone } from "@odoo/hoot-mock";
 import {
     coerceDateValue,
     coerceX2manyCommandVals,
+    dropLinesOutsideView,
+    isTagCreate,
+    tagsCreateField,
     isX2manyCommandTuple,
     many2oneForUpdate,
     normalizeProposalX2many,
@@ -181,6 +184,89 @@ describe("coerceX2manyCommandVals", () => {
         );
         expect(vals).toEqual({ name: "Nueva" });
         expect(bad).toEqual(["fecha"]);
+    });
+});
+
+describe("dropLinesOutsideView", () => {
+    // What a one2many shown as many2many_tags loads for its rows.
+    const tagFields = { id: { type: "integer" }, display_name: { type: "char" } };
+
+    test("saca la línea nueva con un campo que las filas no cargan", () => {
+        const { commands, missing, dropped } = dropLinesOutsideView(
+            [[0, false, { name: "0009-00030244" }]],
+            tagFields
+        );
+        expect(commands).toEqual([]);
+        expect([...missing]).toEqual(["name"]);
+        expect(dropped).toBe(1);
+    });
+
+    test("saca el UPDATE con un campo que las filas no cargan", () => {
+        const { commands, missing, dropped } = dropLinesOutsideView([[1, 3, { name: "y" }]], tagFields);
+        expect(commands).toEqual([]);
+        expect([...missing]).toEqual(["name"]);
+        expect(dropped).toBe(0);
+    });
+
+    test("deja las líneas cuyos campos están, y los comandos sin valores", () => {
+        const cmds = [[0, false, { display_name: "x" }], [4, 3], [1, 3, { display_name: "y" }], [2, 3]];
+        const { commands, missing } = dropLinesOutsideView(cmds, tagFields);
+        expect(commands).toEqual(cmds);
+        expect(missing.size).toBe(0);
+    });
+
+    test("sin defs del sub-modelo no saca nada", () => {
+        const cmds = [[0, false, { name: "x" }]];
+        expect(dropLinesOutsideView(cmds, undefined).commands).toEqual(cmds);
+    });
+
+    test("deja la etiqueta que el widget puede crear", () => {
+        const cmds = [[0, false, { name: "0009-00030244" }]];
+        expect(dropLinesOutsideView(cmds, tagFields, "name").commands).toEqual(cmds);
+    });
+});
+
+describe("tagsCreateField", () => {
+    const arch = (attrs) =>
+        new DOMParser().parseFromString(`<form><field name="voucher_ids" ${attrs}/></form>`, "text/xml");
+
+    test("el campo con el que crea el widget, y sus variantes", () => {
+        expect(tagsCreateField(arch(`widget="many2many_tags"`), "voucher_ids")).toBe("name");
+        expect(tagsCreateField(arch(`widget="many2many_tags_avatar"`), "voucher_ids")).toBe("name");
+        const custom = arch(`widget="many2many_tags" options="{'create_name_field': 'code'}"`);
+        expect(tagsCreateField(custom, "voucher_ids")).toBe("code");
+        expect(tagsCreateField(arch(`widget="many2many_tags"`), "otro")).toBe(null);
+        expect(tagsCreateField(arch(""), "voucher_ids")).toBe(null);
+    });
+
+    test("null cuando el widget no puede crear", () => {
+        for (const attrs of [
+            `options="{'no_create': True}"`,
+            `options="{'no_quick_create': True}"`,
+            `options="{'create': False}"`,
+            `can_create="False"`,
+            `create="False"`,
+        ]) {
+            expect(tagsCreateField(arch(`widget="many2many_tags" ${attrs}`), "voucher_ids")).toBe(null);
+        }
+    });
+
+    test("un create con dominio o expresión se evalúa con el registro", () => {
+        const domain = arch(`widget="many2many_tags" options="{'create': [('state', '=', 'draft')]}"`);
+        expect(tagsCreateField(domain, "voucher_ids", { state: "draft" })).toBe("name");
+        expect(tagsCreateField(domain, "voucher_ids", { state: "done" })).toBe(null);
+        const expr = arch(`widget="many2many_tags" create="state == 'draft'"`);
+        expect(tagsCreateField(expr, "voucher_ids", { state: "draft" })).toBe("name");
+        expect(tagsCreateField(expr, "voucher_ids", { state: "done" })).toBe(null);
+    });
+});
+
+describe("isTagCreate", () => {
+    test("solo el campo de la etiqueta, como texto", () => {
+        expect(isTagCreate([0, false, { name: "A" }], "name")).toBe(true);
+        expect(isTagCreate([0, false, { name: "A", email: "a@x" }], "name")).toBe(false);
+        expect(isTagCreate([0, false, { name: 3 }], "name")).toBe(false);
+        expect(isTagCreate([0, false, { name: "A" }], null)).toBe(false);
     });
 });
 

@@ -131,6 +131,12 @@ msgstr ""
 #. module: tuqui_assistant
 #. odoo-javascript
 #: code:addons/tuqui_assistant/static/src/services/tuqui_assistant_service.js:0
+msgid "Could not add or change some lines of %s: this form does not show all their data."
+msgstr ""
+
+#. module: tuqui_assistant
+#. odoo-javascript
+#: code:addons/tuqui_assistant/static/src/services/tuqui_assistant_service.js:0
 msgid "Could not apply changes: %s"
 msgstr ""
 
