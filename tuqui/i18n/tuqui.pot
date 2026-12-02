@@ -464,6 +464,12 @@ msgid "Only Odoo administrators can activate Tuqui."
 msgstr ""
 
 #. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_oauth_client.py:0
+msgid "Only Odoo administrators can report the domains of this database to Tuqui."
+msgstr ""
+
+#. module: tuqui
 #: model_terms:ir.ui.view,arch_db:tuqui.view_server_action_form_tuqui
 msgid "Open in Tuqui"
 msgstr ""

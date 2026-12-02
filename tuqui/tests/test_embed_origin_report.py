@@ -21,7 +21,8 @@ import json
 from unittest.mock import patch
 
 import requests
-from odoo.tests import TransactionCase, tagged
+from odoo.exceptions import AccessError
+from odoo.tests import TransactionCase, new_test_user, tagged
 
 
 class _FakeResponse:
@@ -54,6 +55,7 @@ class TestFrameOriginReport(TransactionCase):
         if cls.env.get("website") is not None:
             cls.env["website"].sudo().search([]).write({"domain": False})
         cls.env["ir.config_parameter"].sudo().set_str("tuqui.extra_embed_origins", "")
+        cls.env["ir.config_parameter"].sudo().set_str("tuqui.platform_embed_origins", "")
 
     def _set_base_url(self, url):
         self.env["ir.config_parameter"].sudo().set_str("web.base.url", url)
@@ -271,19 +273,87 @@ class TestFrameOriginReport(TransactionCase):
 
         self.assertFalse(self.client.sudo().reported_embed_origins)
 
-    def test_activating_forgets_too_and_asks_the_cron_to_run(self):
+    def test_activating_forgets_too_and_reports_nothing(self):
         """Not only on disconnect. A teardown started on Tuqui's side revokes us
         over HTTP and that call can fail: Tuqui ends up with an empty list while
         we still believe we reported everything, so the next connection would
-        never re-declare its domains. And without the trigger the first report
-        waits for the daily cron, leaving a branded domain blocked for a day.
+        never re-declare its domains.
+
+        And no report from here: the domains travel in the exchange answer. A
+        report sent at activation reached Tuqui before it stored the client_id,
+        and was refused with a 401 on every new database.
         """
         self._set_base_url("https://acme.saas.example")
         self._run_cron()
         self.assertTrue(self.client.sudo().reported_embed_origins)
 
-        with patch.object(type(self.Client), "_trigger_frame_origins_report") as trigger:
+        with patch.object(requests, "post") as post:
             self.client.mark_active()
 
         self.assertFalse(self.client.sudo().reported_embed_origins)
-        self.assertEqual(trigger.call_count, 1)
+        self.assertEqual(post.call_count, 0)
+        self.assertFalse(
+            self.env["ir.cron.trigger"].search(
+                [("cron_id", "=", self.env.ref("tuqui.ir_cron_tuqui_report_frame_origins").id)]
+            )
+        )
+
+    # ---- the hosting platform ----
+
+    def test_declares_the_urls_the_platform_set(self):
+        """Kept apart from the admin's field, so a sync never erases what an
+        admin typed there."""
+        self._set_base_url("https://www.initech.example")
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_str("tuqui.extra_embed_origins", "https://typed.example")
+        params.set_str("tuqui.platform_embed_origins", "https://initech.saas.example erp.initech.example")
+
+        origins = self.Client._declared_frame_origins()
+
+        self.assertEqual(
+            origins,
+            [
+                "https://www.initech.example",
+                "https://typed.example",
+                "https://initech.saas.example",
+                "https://erp.initech.example",
+            ],
+        )
+
+    def test_the_platform_reports_right_after_changing_a_domain(self):
+        """The platform writes the parameters by SQL, so nothing here runs on its
+        own when a customer adds a domain."""
+        self._set_base_url("https://acme.saas.example")
+        self._run_cron()
+        self._set_base_url("https://www.acme.example")
+
+        with patch.object(
+            requests, "post", side_effect=lambda *a, **kw: _FakeResponse(origins=json.loads(kw["data"])["origins"])
+        ) as post:
+            self.assertTrue(self.Client.report_frame_origins())
+
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(self.client.sudo().reported_embed_origins, "https://www.acme.example")
+
+    def test_only_an_administrator_may_ask_for_a_report(self):
+        user = new_test_user(self.env, login="tuqui_report_internal", groups="base.group_user")
+        with patch.object(requests, "post") as post, self.assertRaises(AccessError):
+            self.Client.with_user(user).report_frame_origins()
+
+        self.assertEqual(post.call_count, 0)
+
+    def test_saving_settings_reports_right_away(self):
+        """Not through the cron: on a database whose crons had stopped, the
+        domain an admin saved here never reached Tuqui."""
+        self._set_base_url("https://acme.saas.example")
+        settings = self.env["res.config.settings"].create({"tuqui_extra_embed_origins": "https://erp.acme.example"})
+
+        with patch.object(
+            requests, "post", side_effect=lambda *a, **kw: _FakeResponse(origins=json.loads(kw["data"])["origins"])
+        ) as post:
+            settings.set_values()
+
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(
+            self.client.sudo().reported_embed_origins, "https://acme.saas.example https://erp.acme.example"
+        )

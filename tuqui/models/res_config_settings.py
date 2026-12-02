@@ -87,9 +87,10 @@ class ResConfigSettings(models.TransientModel):
         client = self.env["tuqui.oauth.client"].sudo()._get_singleton()
         if client and client.read_only != self.tuqui_read_only:
             client.write({"read_only": self.tuqui_read_only})
-        # A no-op when the declared list did not change, so no need to diff here.
+        # Sent now and not left to the cron: on a database whose crons do not run,
+        # a domain saved here never reached Tuqui. A no-op when the list did not change.
         if client and client.state in CONNECTED_STATES:
-            client._trigger_frame_origins_report()
+            client._cron_report_frame_origins()
 
     # ---------- Actions (thin proxies to the singletons) ----------
 

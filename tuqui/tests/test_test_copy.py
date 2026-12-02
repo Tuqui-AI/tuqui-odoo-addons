@@ -27,11 +27,23 @@ def _copy(env):
 @tagged("post_install", "-at_install", "tuqui")
 class TestTuquiTestCopy(TransactionCase):
     def _register(self, status_code=202, answer="active"):
+        """Register with Tuqui stubbed. Returns the registration call only; the
+        report of the copy's domains that follows it goes to ``self.reports``."""
         response = MagicMock(status_code=status_code)
         response.json.return_value = {"status": answer}
-        with patch(_POST, return_value=response) as post, patch.object(self.env.cr, "commit"):
+        registration, self.reports = MagicMock(return_value=response), []
+
+        def _fake_post(url, **kwargs):
+            if url.endswith("/v1/companion/embed-origins"):
+                self.reports.append(kwargs)
+                stored = MagicMock(status_code=200)
+                stored.json.return_value = {"origins": json.loads(kwargs["data"])["origins"]}
+                return stored
+            return registration(url, **kwargs)
+
+        with patch(_POST, side_effect=_fake_post), patch.object(self.env.cr, "commit"):
             result = self.env["tuqui.oauth.client"].register_test_copy()
-        return result, post
+        return result, registration
 
     def test_the_copy_registers_signed_with_the_key_it_inherited(self):
         client = _copy(self.env)
@@ -88,6 +100,33 @@ class TestTuquiTestCopy(TransactionCase):
         sent = [json.loads(call.kwargs["data"]) for call in (first_post.call_args, post.call_args)]
         for key in ("client_id", "client_secret", "event_signing_key"):
             self.assertEqual(sent[0][key], sent[1][key])
+
+    def test_a_registered_copy_reports_its_own_domains(self):
+        """The neutralize turned the cron off, so without this a custom domain of
+        the copy reached Tuqui only if someone saved Settings. And what it
+        inherited from production says nothing about the copy."""
+        client = _copy(self.env)
+        client.write({"reported_embed_origins": "https://acme.example"})
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_str("web.base.url", "https://test-acme.saas.example")
+        params.set_str("tuqui.extra_embed_origins", "https://test.acme.example")
+
+        self._register()
+
+        self.assertEqual(len(self.reports), 1)
+        sent = json.loads(self.reports[0]["data"])["origins"]
+        self.assertEqual(sent[0], "https://test-acme.saas.example")
+        self.assertIn("https://test.acme.example", sent)
+        self.assertNotIn("https://acme.example", sent)
+        self.assertEqual(self.reports[0]["headers"]["X-Tuqui-Client-Id"], client.client_id)
+        self.assertEqual(client.reported_embed_origins, " ".join(sent))
+
+    def test_a_copy_tuqui_has_not_reached_reports_nothing(self):
+        _copy(self.env)
+
+        self._register(answer="pending")
+
+        self.assertEqual(self.reports, [])
 
     def test_production_does_not_register(self):
         client = _copy(self.env)
