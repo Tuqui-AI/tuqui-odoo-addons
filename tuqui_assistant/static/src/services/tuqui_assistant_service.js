@@ -10,8 +10,10 @@ import {
     serializeDate,
     serializeDateTime,
 } from "@web/core/l10n/dates";
-import { evaluateBooleanExpr } from "@web/core/py_js/py";
+import { evaluateBooleanExpr, evaluateExpr } from "@web/core/py_js/py";
+import { makeActiveField } from "@web/model/relational_model/utils";
 import { makeContext } from "@web/core/context";
+import { Domain } from "@web/core/domain";
 import { user } from "@web/core/user";
 import { delay } from "@web/core/utils/concurrency";
 import { closestBlock } from "@html_editor/utils/blocks";
@@ -471,6 +473,18 @@ function coerceDateValue(value, type) {
 }
 
 /**
+ * A proposed many2one value in the shape `record._update` takes in Odoo 19:
+ * `{id}`, and Odoo reads the name. A bare id or an `[id, name]` there is read
+ * as no id and the field ends up empty. Anything else is returned as is.
+ */
+function many2oneForUpdate(value) {
+    if (Array.isArray(value)) {
+        return typeof value[0] === "number" && value[0] > 0 ? { id: value[0], display_name: value[1] } : value;
+    }
+    return typeof value === "number" && value > 0 ? { id: value } : value;
+}
+
+/**
  * Coerce los valores dentro de las `vals` de un comando CREATE/UPDATE de un
  * x2many a la forma que el record OWL del sub-modelo entiende. Dos tipos:
  *
@@ -548,6 +562,100 @@ function coerceX2manyCommandVals(commands, subFields, badKeys) {
 }
 
 /**
+ * The field a one2many shown as tags (`many2many_tags` or one of its variants)
+ * creates a tag with, as the widget's quick create does (`create_name_field`,
+ * "name" by default). Null when the field is not drawn as tags or the widget
+ * cannot create.
+ *
+ * @param {Object} xmlDoc  the form arch (`archInfo.xmlDoc`)
+ * @param {string} fieldName
+ * @param {Object} [evalContext]  the record's, for a `create` domain
+ * @returns {string|null}
+ */
+function tagsCreateField(xmlDoc, fieldName, evalContext = {}) {
+    if (!xmlDoc?.querySelectorAll) {
+        return null;
+    }
+    for (const node of xmlDoc.querySelectorAll("field:not(field field)")) {
+        const widget = node.getAttribute("widget") || "";
+        if (node.getAttribute("name") !== fieldName || !widget.startsWith("many2many_tags")) {
+            continue;
+        }
+        try {
+            const options = evaluateExpr(node.getAttribute("options") || "{}") || {};
+            if (options.no_create || options.no_quick_create) {
+                return null;
+            }
+            const canCreateAttr = node.getAttribute("can_create");
+            if (canCreateAttr && !evaluateBooleanExpr(canCreateAttr)) {
+                return null;
+            }
+            // 18 and 19 read `options.create` (a domain or a boolean), 20 the `create` attribute.
+            const create = options.create;
+            const isDomain = Array.isArray(create) || typeof create === "string";
+            if (create === false || (isDomain && !new Domain(create).contains(evalContext))) {
+                return null;
+            }
+            const createAttr = node.getAttribute("create");
+            if (createAttr && !evaluateBooleanExpr(createAttr, evalContext)) {
+                return null;
+            }
+            return options.create_name_field || "name";
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+/**
+ * Whether a CREATE command is a tag the widget could create: only the
+ * `tagField` value, as text.
+ */
+function isTagCreate(cmd, tagField) {
+    const vals = cmd?.[2];
+    const keys = vals && typeof vals === "object" ? Object.keys(vals) : [];
+    return Boolean(tagField) && keys.length === 1 && keys[0] === tagField && typeof vals[tagField] === "string";
+}
+
+/**
+ * Drops the CREATE and UPDATE commands whose vals carry a field the line view
+ * does not load. A one2many shown as `many2many_tags` only loads
+ * `display_name`, and Odoo's `line._update` and `_applyCommands` read
+ * `fields[name].type` of every key they get: one they do not know throws, and a
+ * new line is left blank in the form. The whole command goes, not just the
+ * field: a line without one of its values is not the line asked for.
+ *
+ * A tag create (see `isTagCreate`) stays: the apply loads its field first.
+ *
+ * Returns `{ commands, missing, dropped }`: `missing` are the sub-field names
+ * that made a command go, `dropped` how many new lines went. Without
+ * `subFields` nothing is dropped.
+ */
+function dropLinesOutsideView(commands, subFields, tagField = null) {
+    const missing = new Set();
+    let dropped = 0;
+    if (!Array.isArray(commands) || !subFields) {
+        return { commands, missing, dropped };
+    }
+    const kept = commands.filter((cmd) => {
+        if (!(Array.isArray(cmd) && (cmd[0] === 0 || cmd[0] === 1) && cmd[2] && typeof cmd[2] === "object")) {
+            return true;
+        }
+        if (cmd[0] === 0 && isTagCreate(cmd, tagField)) {
+            return true;
+        }
+        const unknown = Object.keys(cmd[2]).filter((k) => !subFields[k]);
+        unknown.forEach((k) => missing.add(k));
+        if (unknown.length && cmd[0] === 0) {
+            dropped++;
+        }
+        return !unknown.length;
+    });
+    return { commands: kept, missing, dropped };
+}
+
+/**
  * Separa los comandos x2many de un valor (ya normalizado a tuplas) en:
  *   - `creates`: comandos CREATE (op 0) → se aplican vía `list.addNewRecord` +
  *     `line._update(campo)` para que dispare el ONCHANGE de la línea (sin eso, el
@@ -556,21 +664,28 @@ function coerceX2manyCommandVals(commands, subFields, badKeys) {
  *   - `rest`: el resto (UPDATE/DELETE/UNLINK/LINK/SET) → se mandan tal cual a
  *     `record._update` (esos sí los maneja bien `_applyCommands`).
  * Si el valor no es un array de tuplas, va entero a `rest` (no nos arriesgamos).
+ *
+ * `linkedIds` are the ids already in the list: a LINK (op 4) to one of them goes
+ * to `relinks` instead of `rest`. Odoo 18 adds that row a second time and the
+ * list crashes on the duplicate key (19 skips it).
  */
-function splitX2manyCreates(value) {
+function splitX2manyCreates(value, linkedIds = []) {
     const creates = [];
     const rest = [];
+    const relinks = [];
     if (!Array.isArray(value)) {
-        return { creates, rest: value };
+        return { creates, rest: value, relinks };
     }
     for (const cmd of value) {
         if (Array.isArray(cmd) && cmd[0] === 0 && cmd[2] && typeof cmd[2] === "object") {
             creates.push(cmd[2]); // las vals del CREATE
+        } else if (Array.isArray(cmd) && cmd[0] === 4 && linkedIds.includes(cmd[1])) {
+            relinks.push(cmd);
         } else {
             rest.push(cmd);
         }
     }
-    return { creates, rest };
+    return { creates, rest, relinks };
 }
 
 /**
@@ -2287,12 +2402,37 @@ export const tuquiAssistantService = {
             // a Luxon, que si no revientan el render igual que en el record padre.
             // Las defs del sub-modelo salen del StaticList vivo del x2many (`.fields`).
             const unparsedLineDates = [];
+            const linesOutsideView = new Set(); // fields with lines the rows cannot take
+            const droppedLines = {}; // { field: new lines left out }
+            const tagFields = {}; // { field: the field the widget creates a tag with }
             for (const [name, value] of Object.entries(normalized)) {
                 const type = fieldDefs[name]?.type;
                 if (type === "one2many" || type === "many2many") {
                     const subFields = activeRecord.data?.[name]?.fields;
-                    normalized[name] = coerceX2manyCommandVals(value, subFields, unparsedLineDates);
+                    // On a many2many the tag already exists or `name_create` makes it:
+                    // a new record saved with the form would be a duplicate.
+                    const tagField =
+                        type === "one2many" ? tagsCreateField(_pageArch(), name, activeRecord.evalContext) : null;
+                    if (tagField) {
+                        tagFields[name] = tagField;
+                    }
+                    const { commands, missing, dropped } = dropLinesOutsideView(value, subFields, tagField);
+                    if (missing.size) {
+                        linesOutsideView.add(name);
+                    }
+                    if (dropped) {
+                        droppedLines[name] = dropped;
+                    }
+                    normalized[name] = coerceX2manyCommandVals(commands, subFields, unparsedLineDates);
                 }
+            }
+            for (const name of linesOutsideView) {
+                skipped.push({ field: name, reason: "not_in_form" });
+                warn(
+                    _t("Could not add or change some lines of %s: this form does not show all their data.",
+                        fieldDefs[name]?.string || name
+                    )
+                );
             }
             if (unparsedLineDates.length) {
                 for (const name of new Set(unparsedLineDates)) {
@@ -2315,11 +2455,15 @@ export const tuquiAssistantService = {
             // que sí van bien por `_update`.
             const updatePayload = {};
             const createsByField = {}; // { campo: [vals, …] }
+            const alreadyLinked = [];
             const unparsedDates = [];
             for (const [name, value] of Object.entries(normalized)) {
                 const type = fieldDefs[name]?.type;
                 if (type === "one2many" || type === "many2many") {
-                    const { creates, rest } = splitX2manyCreates(value);
+                    const { creates, rest, relinks } = splitX2manyCreates(
+                        value,
+                        activeRecord.data?.[name]?.currentIds || []
+                    );
                     // Una línea cuyas vals quedaron VACÍAS tras descartar lo
                     // ilegible no es una línea: agregarla mete una fila en blanco
                     // en la grilla y encima el guard de crecimiento la da por
@@ -2332,14 +2476,16 @@ export const tuquiAssistantService = {
                     if (Array.isArray(rest) ? rest.length : rest != null) {
                         updatePayload[name] = rest;
                     }
-                    if (!usable.length && !(name in updatePayload)) {
-                        skipped.push({ field: name, reason: "empty_lines" });
+                    if (!usable.length && !(name in updatePayload) && !linesOutsideView.has(name)) {
+                        if (relinks.length) {
+                            // What was asked (the rows linked) is already true.
+                            alreadyLinked.push(name);
+                        } else {
+                            skipped.push({ field: name, reason: "empty_lines" });
+                        }
                     }
-                } else if (type === "many2one" && typeof value === "number" && value > 0) {
-                    // Wrap bare integer IDs for many2one fields so OWL resolves the
-                    // display_name. Passing a raw integer leaves the field visually
-                    // empty even though the ID is set.
-                    updatePayload[name] = { id: value };
+                } else if (type === "many2one") {
+                    updatePayload[name] = many2oneForUpdate(value);
                 } else if (type === "date" || type === "datetime") {
                     // El modelo OWL guarda fechas como Luxon; un string crudo revienta
                     // el render del form entero. Ver `coerceDateValue`.
@@ -2365,9 +2511,10 @@ export const tuquiAssistantService = {
             if (
                 !Object.keys(updatePayload).length &&
                 !Object.keys(createsByField).length &&
-                !Object.keys(htmlThroughEditor).length
+                !Object.keys(htmlThroughEditor).length &&
+                !alreadyLinked.length
             ) {
-                if (!unparsedDates.length && !unparsedLineDates.length) {
+                if (!unparsedDates.length && !unparsedLineDates.length && !linesOutsideView.size) {
                     // Sin fechas ilegibles no dijimos NADA todavía, y salir mudo
                     // es peor que el verde falso que había antes: el usuario pidió
                     // algo y no pasa nada en pantalla.
@@ -2389,13 +2536,14 @@ export const tuquiAssistantService = {
             }
             // What actually reached the form, for the result: `pending` is what
             // has not landed yet when something throws.
-            const written = new Set();
+            const written = new Set(alreadyLinked);
             const pending = new Set([
                 ...Object.keys(htmlThroughEditor),
                 ...Object.keys(updatePayload),
                 ...Object.keys(createsByField),
             ]);
             let wroteLines = false;
+            const wasDirty = activeRecord.dirty;
             try {
                 // 0) Html with a mounted editor: through the editor, not `_update`.
                 //    With the editor focused `_update` does not repaint it and the
@@ -2440,12 +2588,39 @@ export const tuquiAssistantService = {
                         pending.delete(fieldName);
                         continue;
                     }
+                    // A tag the rows do not load the field of (Remitos: `name`):
+                    // the row carries it in memory, and saving the form creates
+                    // the record, as with any new line. `addNewRecord` takes
+                    // `activeFields` but reads the defs from `list.fields`.
+                    const tagField = tagFields[fieldName];
+                    let activeFields = list.activeFields;
+                    let lineFields = list.fields;
+                    if (tagField && valsList.some((v) => tagField in v)) {
+                        if (!lineFields[tagField]) {
+                            const defs = await orm.call(fieldDefs[fieldName].relation, "fields_get", [[tagField]]);
+                            if (defs[tagField]) {
+                                lineFields = { ...lineFields, [tagField]: { ...defs[tagField], name: tagField } };
+                            }
+                        }
+                        if (lineFields[tagField] && !(tagField in activeFields)) {
+                            activeFields = { ...activeFields, [tagField]: makeActiveField() };
+                        }
+                    }
                     for (const vals of valsList) {
-                        const line = await list.addNewRecord({
-                            activeFields: list.activeFields,
-                            context: {},
-                            mode: "edit",
-                        });
+                        // The list's `fields` are the view's, shared with every
+                        // record: only the new row gets the copy with the tag field.
+                        const sharedFields = list.config.fields;
+                        list.config.fields = lineFields;
+                        let line;
+                        try {
+                            line = await list.addNewRecord({
+                                activeFields,
+                                context: {},
+                                mode: "edit",
+                            });
+                        } finally {
+                            list.config.fields = sharedFields;
+                        }
                         wroteLines = true;
                         // Aplicar cada campo de la línea (dispara su onchange). `_update`
                         // toma el mutex por dentro, así que lo llamamos directo.
@@ -2454,12 +2629,34 @@ export const tuquiAssistantService = {
                             // crudo, sin pasar por `parseServerValue`. Es el único
                             // camino de los tres que NO re-parsea, y por eso la
                             // conversión vive acá y no en `coerceCommandVals`.
-                            const t = list.fields?.[k]?.type;
-                            const value = t === "date" || t === "datetime" ? coerceDateValue(v, t) : v;
+                            const t = line.fields?.[k]?.type;
+                            let value = v;
+                            if (t === "date" || t === "datetime") {
+                                value = coerceDateValue(v, t);
+                            } else if (t === "many2one") {
+                                value = many2oneForUpdate(v);
+                            }
                             if (value === null) {
                                 continue; // ya reportada al normalizar
                             }
-                            await line._update({ [k]: value });
+                            // The tag shows `display_name`, and Odoo only refreshes it
+                            // through an onchange the tag field does not have.
+                            const changes = k === tagField ? { [k]: value, display_name: value } : { [k]: value };
+                            try {
+                                await line._update(changes);
+                            } catch (e) {
+                                // The row is already in the list: take it out, or
+                                // the form is left with a blank row to save.
+                                await list.delete(line);
+                                throw e;
+                            }
+                            // A line whose relation did not land (a row with the
+                            // quantity and no product) is not the line asked for:
+                            // drop it, and the growth check below reports it.
+                            if (t === "many2one" && value && !line.data[k]) {
+                                await list.delete(line);
+                                break;
+                            }
                         }
                     }
                     written.add(fieldName);
@@ -2467,6 +2664,13 @@ export const tuquiAssistantService = {
                 }
             } catch (e) {
                 warn(_t("Could not apply changes: %s", e.message || e), "danger");
+                const linesLeft = Object.keys(createsByField).some(
+                    (name) => x2manyCount(activeRecord, name) !== countsBefore[name]
+                );
+                if (!wasDirty && !linesLeft && [...written].every((name) => alreadyLinked.includes(name))) {
+                    // Nothing of the proposal stayed: the form is as it was.
+                    activeRecord.dirty = false;
+                }
                 // Re-publicar IGUAL, por la misma razón que abajo: los escalares se
                 // aplican ANTES que las líneas nuevas, así que cuando revienta una
                 // línea lo de arriba ya entró al formulario. Sin esto el contexto
@@ -2504,18 +2708,25 @@ export const tuquiAssistantService = {
             for (const { name, adds } of growthExpected) {
                 const before = countsBefore[name];
                 const after = x2manyCount(activeRecord, name);
-                if (typeof before === "number" && typeof after === "number" && after < before + adds) {
+                if (typeof before !== "number" || typeof after !== "number") {
+                    continue;
+                }
+                const missed = after < before + adds;
+                if (missed) {
                     notApplied.push(name);
-                    if (after > before) {
+                }
+                // Lines the rows could not take were already left out: they count too.
+                if (after > before && (missed || droppedLines[name])) {
+                    if (missed) {
                         partlyAdded.push(name);
-                        notes.push(
-                            String(_t("%(field)s: %(added)s of %(asked)s new lines added.", {
-                                field: name,
-                                added: after - before,
-                                asked: adds,
-                            }))
-                        );
                     }
+                    notes.push(
+                        String(_t("%(field)s: %(added)s of %(asked)s new lines added.", {
+                            field: name,
+                            added: after - before,
+                            asked: adds + (droppedLines[name] || 0),
+                        }))
+                    );
                 }
             }
             if (notApplied.length) {
@@ -3252,7 +3463,11 @@ export {
     isX2manyCommandTuple,
     coerceDateValue,
     coerceCommandVals,
+    many2oneForUpdate,
     coerceX2manyCommandVals,
+    dropLinesOutsideView,
+    isTagCreate,
+    tagsCreateField,
     splitX2manyCreates,
     sanitizeHtml,
     sameHtml,

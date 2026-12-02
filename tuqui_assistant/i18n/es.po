@@ -163,6 +163,12 @@ msgstr "Conversaciones"
 #. module: tuqui_assistant
 #. odoo-javascript
 #: code:addons/tuqui_assistant/static/src/services/tuqui_assistant_service.js:0
+msgid "Could not add or change some lines of %s: this form does not show all their data."
+msgstr "No se pudieron agregar o cambiar algunas líneas de %s: este formulario no muestra todos sus datos."
+
+#. module: tuqui_assistant
+#. odoo-javascript
+#: code:addons/tuqui_assistant/static/src/services/tuqui_assistant_service.js:0
 msgid "Could not apply changes: %s"
 msgstr "No se pudieron aplicar los cambios: %s"
 
