@@ -170,6 +170,10 @@ class TestTuquiActivationExchange(HttpCase):
         self.assertEqual(body["protocol_version"], "2.0")
         self.assertIn("companion_url", body)
         self.assertIn("module_version", body)
+        # The domains go with the credentials: reported apart, they reached Tuqui
+        # before it stored this client_id and were refused.
+        self.assertEqual(body["embed_origins"], self.env["tuqui.oauth.client"].sudo()._declared_frame_origins())
+        self.assertTrue(body["embed_origins"])
 
         # Side effects: nonce consumed + plaintext nulled; activation staged
         # (activation_pending=True, state unchanged until first /token call).

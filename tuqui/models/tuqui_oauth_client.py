@@ -513,9 +513,14 @@ class TuquiOAuthClient(models.Model):
                 "copy_parent_client_id": False,
                 "copy_parent_signing_key": False,
                 "copy_pending_secret": False,
+                # Inherited from production: it says what production reported, not this copy.
+                "reported_embed_origins": False,
             }
         )
         _logger.info("Registered as a test database of Tuqui workspace %s", client.workspace_id_external)
+        # Now and not through the cron, which the neutralize turned off: Tuqui already
+        # stored the copy, so it takes a report signed with the copy's own key.
+        client._cron_report_frame_origins()
         return {"status": "registered"}
 
     def _notify_tuqui_disconnect(self):
@@ -634,11 +639,14 @@ class TuquiOAuthClient(models.Model):
 
         # Names neither source knows, typically the SaaS internal host people
         # log in through. Set by an admin in Settings, like `web.base.url`.
-        extra = self.env["ir.config_parameter"].sudo().get_param("tuqui.extra_embed_origins", "")
-        for value in extra.replace(",", " ").split():
-            origin = self._origin_of(value)
-            if origin:
-                origins.append(origin)
+        # The platform one is written by the hosting platform from the domains it
+        # serves; it is kept apart so a sync never overwrites what an admin typed.
+        params = self.env["ir.config_parameter"].sudo()
+        for key in ("tuqui.extra_embed_origins", "tuqui.platform_embed_origins"):
+            for value in params.get_param(key, "").replace(",", " ").split():
+                origin = self._origin_of(value)
+                if origin:
+                    origins.append(origin)
 
         return list(dict.fromkeys(origins))
 
@@ -707,6 +715,26 @@ class TuquiOAuthClient(models.Model):
         if declared == reported:
             return
         client._post_frame_origins(declared)
+
+    @api.model
+    def report_frame_origins(self) -> bool:
+        """Report this instance's domains now, for a hosting platform over JSON-RPC.
+
+        The platform changes ``web.base.url`` and ``tuqui.platform_embed_origins``
+        by SQL, so no code here runs when a customer adds a domain. It calls this
+        right after, instead of leaving the panel blocked on the new domain until
+        the daily cron, which may not even run on that database.
+
+        Returns:
+            True, also when nothing was sent: not connected or nothing changed.
+
+        Raises:
+            AccessError: if the caller is not an Odoo administrator.
+        """
+        if not self.env.is_system():
+            raise AccessError(_("Only Odoo administrators can report the domains of this database to Tuqui."))
+        self.sudo()._cron_report_frame_origins()
+        return True
 
     def _post_frame_origins(self, origins: list[str]) -> None:
         """Send the list. Remembers it only when Tuqui answers with what stuck.
@@ -816,17 +844,8 @@ class TuquiOAuthClient(models.Model):
         # request having succeeded.
         vals["reported_embed_origins"] = False
         self.write(vals)
-        # Without this the first report waits for the daily cron, so a customer
-        # who just connected has a branded domain blocked for up to 24 hours —
-        # the whole bug this feature fixes, still broken on day one.
-        self._trigger_frame_origins_report()
-
-    def _trigger_frame_origins_report(self) -> None:
-        """Ask the cron to run now. Best effort: never breaks the activation."""
-        try:
-            self.env.ref("tuqui.ir_cron_tuqui_report_frame_origins")._trigger()
-        except Exception as exc:  # noqa: BLE001 — activation must not fail on this
-            _logger.info("Could not trigger the frame-origins report: %s", exc)
+        # No report from here: the domains travel in the exchange answer. A report
+        # sent now reached Tuqui before it stored this client_id, and was refused.
 
     def touch_last_seen(self):
         self.ensure_one()
