@@ -141,6 +141,7 @@ class TuquiActivation(http.Controller):
                 "client_id":          "...",
                 "client_secret":      "...",
                 "companion_url":      "https://erp.example.com",
+                "embed_origins":      ["https://erp.example.com"],
                 "acting_user_login":  "admin",
                 "module_version":     "19.0.0.3.0",
                 "protocol_version":   "2.0"
@@ -205,6 +206,9 @@ class TuquiActivation(http.Controller):
             # with a human who authorised the connection.
             "event_signing_key": signing_key or (oauth_client.sudo().event_signing_key if oauth_client else None),
             "companion_url": companion_url,
+            # Stored by Tuqui together with the client_id. Reported apart, they
+            # arrived before Tuqui knew this client_id and were refused.
+            "embed_origins": env["tuqui.oauth.client"].sudo()._declared_frame_origins(),
             "acting_user_login": acting_user_login,
             "module_version": _module_version(env),
             "protocol_version": _PROTOCOL_VERSION,
