@@ -42,11 +42,12 @@ class TuquiWhatsappCase(WhatsAppCommon, MockIncomingWhatsApp):
     def _events(self):
         return self.env["tuqui.event"].sudo().search([("res_model", "=", "discuss.channel")], order="id")
 
-    def _receive(self, channel, body):
-        """What the webhook posts for a customer's text, without going through HTTP."""
+    def _receive(self, channel, body, attachments=None):
+        """What the webhook posts for a customer's message, without going through HTTP."""
         return channel.message_post(
             author_id=channel.whatsapp_partner_id.id,
             body=body,
+            attachments=attachments or [],
             message_type="whatsapp_message",
             subtype_xmlid="mail.mt_comment",
             whatsapp_inbound_msg_uid=f"wamid.test.{next(_uids)}",
