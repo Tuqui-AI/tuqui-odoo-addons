@@ -1,12 +1,13 @@
-"""Routes Tuqui calls to publish an agent on a number and to write in its chats.
+"""Routes Tuqui calls to publish an agent on a number, to write in its chats and to read what the customer sent.
 
 Authenticated with the same OAuth access token that ``/tuqui/rpc`` takes. They
-write as superuser, which the gateway refuses on purpose, so each route does
+run as superuser, which the gateway refuses on purpose, so each route does
 one narrow thing and checks it here: the chat must belong to a number bound to
 the very agent that asks, and a WhatsApp message only goes out inside Meta's
 24-hour window. Odoo itself only checks that window in the browser's composer.
 """
 
+import base64
 import json
 import logging
 
@@ -21,6 +22,9 @@ from ..models.discuss_channel import MAX_TEXT
 _logger = logging.getLogger(__name__)
 
 _MODES = ("send", "note")
+
+# Whatever cap the caller asks for, the worker never loads a bigger file in memory.
+MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
 
 class TuquiWhatsappController(http.Controller):
@@ -66,15 +70,8 @@ class TuquiWhatsappController(http.Controller):
         if mode not in _MODES or not text or len(text) > MAX_TEXT or not isinstance(reply_key, str) or not reply_key:
             return _error("bad_request", f"Needs mode in {_MODES}, text up to {MAX_TEXT} chars and reply_key", 400)
 
-        channel = request.env["discuss.channel"].browse(_int(body.get("channel_id")))
-        agent = body.get("agent_id")
-        if (
-            not channel.exists()
-            or channel.channel_type != "whatsapp"
-            or not agent
-            or channel.wa_account_id.tuqui_agent_external_id != agent
-        ):
-            # One answer for "no such chat" and "not yours": the caller learns nothing.
+        channel = _bound_channel(body)
+        if not channel:
             return _error("not_bound", "This chat is not answered by this agent", 403)
 
         Reply = request.env["tuqui.whatsapp.reply"]
@@ -106,6 +103,62 @@ class TuquiWhatsappController(http.Controller):
             {"reply_key": reply_key, "channel_id": channel.id, "message_id": message[:1].id, "mode": mode}
         )
         return _json(_reply_values(record, duplicate=False))
+
+    @http.route("/tuqui_whatsapp/attachment", type="http", auth="none", methods=["POST"], csrf=False, readonly=False)
+    def attachment(self, **_kwargs):
+        if error := _authenticate():
+            return error
+        body = _json_body()
+        max_bytes = _int(body.get("max_bytes"))
+        if not _int(body.get("attachment_id")) or not max_bytes:
+            return _error("bad_request", "Needs attachment_id and max_bytes", 400)
+        channel = _bound_channel(body)
+        if not channel:
+            return _error("not_bound", "This chat is not answered by this agent", 403)
+        attachment = request.env["ir.attachment"].browse(body["attachment_id"])
+        from_customer = request.env["mail.message"].search_count(
+            [
+                ("model", "=", "discuss.channel"),
+                ("res_id", "=", channel.id),
+                ("author_id", "=", channel.whatsapp_partner_id.id),
+                ("attachment_ids", "in", attachment.id),
+            ],
+            limit=1,
+        )
+        if not attachment.exists() or not channel.whatsapp_partner_id or not from_customer:
+            # Only a file the customer sent in this chat: the route reads as superuser,
+            # and a note of the team may carry a file the customer never saw.
+            return _error("not_found", "No such attachment in this chat", 404)
+        if attachment.file_size > min(max_bytes, MAX_ATTACHMENT_BYTES):
+            return _error("too_large", "The attachment is over the cap", 413, file_size=attachment.file_size)
+        raw = attachment.raw
+        if not raw:
+            # The filestore lost it: an empty file would read as one the customer sent empty.
+            return _error("empty", "The attachment has no content", 409)
+        return _json(
+            {
+                "id": attachment.id,
+                "name": attachment.name,
+                "mimetype": attachment.mimetype,
+                "file_size": attachment.file_size,
+                "data": base64.b64encode(raw).decode(),
+            }
+        )
+
+
+def _bound_channel(body):
+    """The WhatsApp chat named in the body, if its number is bound to the agent that asks."""
+    channel = request.env["discuss.channel"].browse(_int(body.get("channel_id")))
+    agent = body.get("agent_id")
+    if (
+        not channel.exists()
+        or channel.channel_type != "whatsapp"
+        or not agent
+        or channel.wa_account_id.tuqui_agent_external_id != agent
+    ):
+        # One answer for "no such chat" and "not yours": the caller learns nothing.
+        return None
+    return channel
 
 
 def _authenticate():
