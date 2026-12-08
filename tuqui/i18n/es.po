@@ -1078,14 +1078,12 @@ msgstr "Duración real de la política más la llamada al ORM, en milisegundos."
 #. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__read_only
 msgid ""
-"When enabled, Tuqui can only read data from this Odoo; write and execute "
-"operations on the member path are blocked. Safe-by-default. Disable to allow"
-" the AI agent to create, update or delete records."
+"Off by default. When enabled, Tuqui can only read data from this Odoo; write"
+" and execute operations on the member path are blocked."
 msgstr ""
-"Con esta opción, Tuqui solo puede leer datos de este Odoo; en el camino por "
-"miembro se bloquean las operaciones de escritura y ejecución. Es lo seguro "
-"por defecto. Desactívela para que el agente de IA pueda crear, modificar o "
-"borrar registros."
+"Desactivado por defecto. Con esta opción, Tuqui solo puede leer datos de "
+"este Odoo; en el camino por miembro se bloquean las operaciones de escritura"
+" y ejecución."
 
 #. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_res_config_settings__tuqui_read_only
