@@ -54,9 +54,9 @@ class TuquiOAuthClient(models.Model):
         help="Total RPC calls logged in tuqui.access.log during the last 7 days.",
     )
     read_only = fields.Boolean(
-        default=True,
+        default=False,
         help=(
-            "Default ON. When enabled, the per-member path of /tuqui/rpc "
+            "Off by default. When enabled, the per-member path of /tuqui/rpc "
             "refuses every mutating call (create, write, unlink, copy and "
             "arbitrary method execution); only reads pass. Reads still run "
             "with the acting user's own Odoo permissions. NOTE: the connection "
