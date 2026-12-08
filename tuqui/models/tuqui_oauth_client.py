@@ -126,12 +126,10 @@ class TuquiOAuthClient(models.Model):
     )
     read_only = fields.Boolean(
         string="Read-only mode",
-        default=True,
+        default=False,
         help=(
-            "When enabled, Tuqui can only read data from this Odoo; "
-            "write and execute operations on the member path are blocked. "
-            "Safe-by-default. Disable to allow the AI agent to create, "
-            "update or delete records."
+            "Off by default. When enabled, Tuqui can only read data from this "
+            "Odoo; write and execute operations on the member path are blocked."
         ),
     )
     _client_id_unique = models.Constraint(

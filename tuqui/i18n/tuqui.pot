@@ -958,9 +958,8 @@ msgstr ""
 #. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__read_only
 msgid ""
-"When enabled, Tuqui can only read data from this Odoo; write and execute "
-"operations on the member path are blocked. Safe-by-default. Disable to allow"
-" the AI agent to create, update or delete records."
+"Off by default. When enabled, Tuqui can only read data from this Odoo; write"
+" and execute operations on the member path are blocked."
 msgstr ""
 
 #. module: tuqui
