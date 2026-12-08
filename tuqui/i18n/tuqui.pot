@@ -211,7 +211,7 @@ msgstr ""
 #. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__read_only
 msgid ""
-"Default ON. When enabled, the per-member path of /tuqui/rpc refuses every "
+"Off by default. When enabled, the per-member path of /tuqui/rpc refuses every "
 "mutating call (create, write, unlink, copy and arbitrary method execution); "
 "only reads pass. Reads still run with the acting user's own Odoo "
 "permissions. NOTE: the connection (workspace-level) path always runs as "

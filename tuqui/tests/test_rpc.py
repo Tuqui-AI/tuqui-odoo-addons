@@ -81,8 +81,7 @@ class TestTuquiRpcGateway(HttpCase):
 
     def setUp(self):
         super().setUp()
-        # Reset the connection to a known baseline: read-only off (the flag now
-        # defaults ON, so the member-path write tests must clear it explicitly).
+        # Reset the connection to a known baseline: read-only off.
         self.client = self.env["tuqui.oauth.client"].sudo()._get_singleton()
         if self.client.read_only:
             self.client.write({"read_only": False})
@@ -303,7 +302,7 @@ class TestTuquiRpcGateway(HttpCase):
         It reads no records: Odoo checks read access on the model and hands back
         the arch already pruned to the acting user's groups. Classified as
         ``execute`` it was refused on the two paths that only allow reads — a
-        read-only companion (the default right after activation) and the
+        read-only companion and the
         connection path — which silently degraded the search-view field ranking
         Tuqui derives from that arch.
         """
