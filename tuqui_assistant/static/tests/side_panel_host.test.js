@@ -56,7 +56,7 @@ describe("the screen, to the chat beside it", () => {
         expect(sent[0].origin).toBe(TUQUI);
         expect(sent[0].data.type).toBe("context");
         // `apply_result` is for a Tuqui that predates `odoo_screen`, and lists what it offered here.
-        expect(sent[0].data.payload.capabilities).toEqual({ odoo_screen: 1, apply_result: ["show_me", "point"] });
+        expect(sent[0].data.payload.capabilities).toEqual({ odoo_screen: 2, apply_result: ["show_me", "point"] });
         expect(sent[0].data.payload.targets[0].name).toBe("Lotes");
     });
 

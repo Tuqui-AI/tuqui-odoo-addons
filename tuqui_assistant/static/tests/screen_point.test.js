@@ -810,6 +810,32 @@ describe("the drop by name, once it is there", () => {
         expect(actions[0]).toMatchObject({ res_model: "res.partner", res_id: 1 });
         expect(answer.status).toBe("marked");
     });
+
+    // A step with nothing to touch («review the invoice»): looking for an empty name waited
+    // 3 s and opened every closed menu; now it only opens the record.
+    test("with a record to open and no control, it opens it and marks nothing", async () => {
+        await mountPartner();
+        const actions = [];
+        patchWithCleanup(getService("action"), {
+            doAction: async (request) => actions.push(request),
+        });
+        const answer = await getService("tuquiAssistant").pointWhenThere({ open: { model: "res.partner", resId: 1 } });
+        expect(actions.length).toBe(1);
+        expect(actions[0]).toMatchObject({ res_model: "res.partner", res_id: 1 });
+        expect(answer.status).toBe("opened");
+        expect(".o_tuqui_gota").toHaveCount(0);
+    });
+
+    test("a record that does not open is answered as rejected, not as opened", async () => {
+        await mountPartner();
+        patchWithCleanup(getService("action"), {
+            doAction: async () => {
+                throw new Error("no access");
+            },
+        });
+        const answer = await getService("tuquiAssistant").pointWhenThere({ open: { model: "res.partner", resId: 1 } });
+        expect(answer.status).toBe("rejected");
+    });
 });
 
 // 13/10, ticket 118094: «Aplicar» repeats once per row of the physical inventory, and the
