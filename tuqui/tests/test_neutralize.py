@@ -23,14 +23,14 @@ class TestTuquiNeutralize(TransactionCase):
             client_secret_plaintext="secret",
             acting_user_login="admin",
         )
-        ICP = self.env["ir.config_parameter"].sudo()
-        ICP.set_param("tuqui.oauth.signing_key", "production-key")
+        Tokens = self.env["tuqui.oauth.access.token"].sudo()
+        production_token = Tokens._issue()
 
         self._neutralize()
 
         self.assertFalse(OAuthClient.search([]))
         self.assertFalse(self.env["tuqui.activation.nonce"].sudo().search([]))
-        self.assertFalse(ICP.get_param("tuqui.oauth.signing_key"))
+        self.assertFalse(Tokens._is_valid(production_token))
         # Tuqui finds a workspace by client_id, so a copy that kept production's
         # would answer for it after reconnecting.
         new_client = OAuthClient._get_or_create_singleton()[0]

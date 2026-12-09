@@ -183,6 +183,7 @@ msgstr ""
 #. module: tuqui
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_access_log__display_name
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_activation_nonce__display_name
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__display_name
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_client__display_name
 msgid "Display Name"
 msgstr ""
@@ -216,6 +217,7 @@ msgstr ""
 
 #. module: tuqui
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_activation_nonce__expires_at
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__expires_at
 msgid "Expires At"
 msgstr ""
 
@@ -227,6 +229,7 @@ msgstr ""
 #. module: tuqui
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_access_log__id
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_activation_nonce__id
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__id
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_client__id
 msgid "ID"
 msgstr ""
@@ -239,6 +242,7 @@ msgstr ""
 #. module: tuqui
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_access_log____last_update
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_activation_nonce____last_update
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token____last_update
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_client____last_update
 msgid "Last Modified on"
 msgstr ""
@@ -387,6 +391,11 @@ msgid "Timestamp"
 msgstr ""
 
 #. module: tuqui
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__token_hash
+msgid "Token Hash"
+msgstr ""
+
+#. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__access_count_7d
 msgid "Total RPC calls logged in tuqui.access.log during the last 7 days."
 msgstr ""
@@ -424,6 +433,11 @@ msgstr ""
 #. module: tuqui
 #: model:ir.model.fields,field_description:tuqui.field_res_config_settings__tuqui_last_seen_at
 msgid "Tuqui Last Activity"
+msgstr ""
+
+#. module: tuqui
+#: model:ir.model,name:tuqui.model_tuqui_oauth_access_token
+msgid "Tuqui OAuth Access Token"
 msgstr ""
 
 #. module: tuqui
