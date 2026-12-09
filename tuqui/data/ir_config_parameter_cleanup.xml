@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Access tokens are opaque and stored hashed: the old HMAC signing key is no longer used. -->
+    <delete model="ir.config_parameter" search="[('key', '=', 'tuqui.oauth.signing_key')]"/>
+</odoo>

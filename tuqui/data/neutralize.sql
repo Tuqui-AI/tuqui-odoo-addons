@@ -17,9 +17,13 @@ BEGIN
             SET copy_parent_client_id = NULL, copy_parent_signing_key = NULL, copy_pending_secret = NULL;
     END IF;
 END $$;
--- invalidate the access tokens issued to production
-DELETE FROM ir_config_parameter
-    WHERE key = 'tuqui.oauth.signing_key';
+-- invalidate the access tokens issued to production (the table exists only after the module update)
+DO $$
+BEGIN
+    IF to_regclass('tuqui_oauth_access_token') IS NOT NULL THEN
+        DELETE FROM tuqui_oauth_access_token;
+    END IF;
+END $$;
 -- events queued by production must not be delivered from the copy;
 -- guarded because the code can be newer than the schema (no -u tuqui yet)
 DO $$
