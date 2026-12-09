@@ -191,7 +191,7 @@ class TestTuquiTriggersHttp(HttpCase):
         )
         client, _created = self.env["tuqui.oauth.client"].sudo()._get_or_create_singleton()
         client.write({"read_only": False})
-        token = _issue_access_token(self.env, client.client_id)
+        token = _issue_access_token(self.env)
         Event = self.env["tuqui.event"].sudo()
 
         def write_stage(stage, agent_header):
