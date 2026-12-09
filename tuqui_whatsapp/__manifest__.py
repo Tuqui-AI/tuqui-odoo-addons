@@ -1,6 +1,6 @@
 {
     "name": "Tuqui Companion - WhatsApp",
-    "version": "20.0.1.1.0",
+    "version": "20.0.1.2.0",
     "category": "Productivity",
     "summary": "A Tuqui agent answers a WhatsApp number of this Odoo, published from Tuqui, without automation rules.",
     "author": "Tuqui-AI",
