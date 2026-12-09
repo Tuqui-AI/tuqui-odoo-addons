@@ -343,6 +343,88 @@ describe("wait in silence: when it tells Tuqui", () => {
         expect(told()[1].happened).toEqual(["before this step: account.bank.statement.line.write succeeded on ids 7"]);
     });
 
+    // A record Tuqui opened while a wait listened used to wake Tuqui as if the person had opened it.
+    test("what Tuqui opens is noted as Tuqui's: it never wakes Tuqui, and rides the next report", async () => {
+        let here = "/odoo/action-1|Facturas";
+        const { waits, told, call } = session({ where: () => here });
+        waits.start("p1");
+        await waits.tuquiMoves(async () => {
+            here = "/odoo/action-1/7|Facturas / FA-A 00004-00010363";
+        });
+        await call("account.move", "web_read");
+        await advanceTime(SETTLE_MS + QUIET_MS * 2);
+        expect(told()).toEqual([]);
+        await call("account.move", "action_reverse", { args: [[7]] });
+        await advanceTime(QUIET_MS);
+        expect(told().length).toBe(1);
+        expect(told()[0].happened).toEqual([
+            "Tuqui opened: Facturas / FA-A 00004-00010363",
+            "account.move.action_reverse succeeded on ids 7",
+        ]);
+    });
+
+    test("a move of Tuqui's between two steps is no step of the person's", async () => {
+        let here = "/odoo/action-1|Facturas";
+        const { waits, told, call } = session({ where: () => here });
+        waits.start("p1", "Esperando que abras la factura");
+        await call("account.move", "web_save");
+        await advanceTime(QUIET_MS);
+        expect(told().length).toBe(1);
+        await waits.tuquiMoves(async () => {
+            here = "/odoo/action-1/7|Facturas / FA-A 00004-00010363";
+        });
+        await advanceTime(SETTLE_MS + 100);
+        waits.start("p2", "Esperando que la revises");
+        await advanceTime(QUIET_MS * 2);
+        // Only Tuqui moved: nothing to tell yet, and its line keeps no «before this step».
+        expect(told().length).toBe(1);
+        await call("account.move", "action_post", { args: [[7]] });
+        await advanceTime(QUIET_MS);
+        expect(told()[1].happened).toEqual([
+            "Tuqui opened: Facturas / FA-A 00004-00010363",
+            "account.move.action_post succeeded on ids 7",
+        ]);
+    });
+
+    test("a call while Tuqui moves is the move's own: noted as Tuqui's, and it wakes no one", async () => {
+        let here = "/odoo|Inicio";
+        const { waits, told, call } = session({ where: () => here });
+        waits.start("p1");
+        let finish;
+        const move = waits.tuquiMoves(() => new Promise((resolve) => (finish = resolve)));
+        here = "/odoo/action-9|Tablero";
+        await call("board.board", "get_dashboard_data", { result: [{ id: 1 }] });
+        finish();
+        await move;
+        await advanceTime(SETTLE_MS + QUIET_MS * 2);
+        expect(told()).toEqual([]);
+        await call("res.partner", "web_save", { args: [[3]] });
+        await advanceTime(QUIET_MS);
+        expect(told()[0].happened).toEqual([
+            "Tuqui ran: board.board.get_dashboard_data succeeded",
+            "Tuqui opened: Tablero",
+            "res.partner.web_save succeeded on ids 3",
+        ]);
+    });
+
+    test("where the person goes while Tuqui moves is theirs, and it wakes Tuqui", async () => {
+        const fixture = getFixture();
+        fixture.innerHTML = `<button type="button">Contactos</button>`;
+        let here = "/odoo|Inicio";
+        const { waits, told } = session({ where: () => here });
+        waits.start("p1");
+        let finish;
+        const move = waits.tuquiMoves(() => new Promise((resolve) => (finish = resolve)));
+        await animationFrame(); // the move starts on the next tick
+        fixture.querySelector("button").click();
+        here = "/odoo/contacts|Contactos";
+        finish();
+        await move;
+        await advanceTime(SETTLE_MS + QUIET_MS + 100);
+        expect(told().length).toBe(1);
+        expect(told()[0].happened).toEqual(["clicked: «Contactos»", "opened: Contactos"]);
+    });
+
     test("what happened is cut to the latest lines the server takes", async () => {
         const { waits, told, call } = session();
         waits.start("p1");

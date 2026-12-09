@@ -386,7 +386,7 @@ describe("the panel answers apply-result", () => {
         await spaSends({ type: "ready" });
         await animationFrame();
         const capabilities = {
-            odoo_screen: 1,
+            odoo_screen: 2,
             apply_result: ["form_changes", "form_html", "chatter", "show_me", "point", "wait_step"],
             navigate: ["record", "new", "browse", "action"],
             switch_company: true,
