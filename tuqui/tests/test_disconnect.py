@@ -1,11 +1,11 @@
-"""Coverage of what disconnect does to OAuth *access* (token + signing key).
+"""Coverage of what disconnect does to OAuth *access* tokens.
 
 The state-machine transitions (pending → active → disconnected and back) live
 in ``test_activation.py``. This suite covers the consequences that make the
 disconnect real instead of cosmetic:
 
-* ``action_disconnect`` rotates the signing key, so every outstanding access
-  token stops verifying immediately.
+* ``action_disconnect`` revokes every outstanding access token, so each one
+  stops verifying immediately.
 * ``/tuqui/oauth/token`` refuses to mint new tokens while ``disconnected``
   (but still serves ``pending`` — the pre-activation state of the direct-paste
   flow — and ``active``).
@@ -126,16 +126,16 @@ class TestTuquiDisconnect(HttpCase):
         self.assertEqual(body["error"], "invalid_client")
         self.assertEqual(body.get("error_description"), "client_disconnected")
 
-    # ─── key rotation invalidates outstanding tokens ─────────────────
+    # ─── disconnect revokes outstanding tokens ───────────────────────
 
-    def test_disconnect_rotates_signing_key(self):
+    def test_disconnect_revokes_outstanding_tokens(self):
         """A token that verified before disconnect must not verify after."""
-        token = _issue_access_token(self.env, self.client_id)
+        token = _issue_access_token(self.env)
         self.assertIsNotNone(verify_access_token(self.env, token))
         self.client.action_disconnect()
         self.assertIsNone(
             verify_access_token(self.env, token),
-            "the signing key must rotate on disconnect so outstanding tokens die",
+            "outstanding tokens must die on disconnect",
         )
 
     @mute_logger("odoo.addons.tuqui.controllers.rpc")
@@ -152,7 +152,7 @@ class TestTuquiDisconnect(HttpCase):
     # ─── /revoke mirrors the manual button ───────────────────────────
 
     @mute_logger("odoo.addons.tuqui.controllers.rpc", "odoo.addons.tuqui.controllers.oauth")
-    def test_revoke_rotates_key_and_disconnects(self):
+    def test_revoke_revokes_tokens_and_disconnects(self):
         token = self._post_token(expect_status=200).json()["access_token"]
         resp = self.url_open(
             "/tuqui/oauth/revoke",
@@ -172,7 +172,7 @@ class TestTuquiDisconnect(HttpCase):
 
         ``/oauth/revoke`` is authenticated by the ``client_secret``; a wrong
         secret → 401 ``invalid_client`` and the teardown never runs: the
-        singleton stays ``active`` and the signing key is intact, so a token
+        singleton stays ``active`` and its tokens are intact, so a token
         minted before the failed revoke still verifies.
         """
         token = self._post_token(expect_status=200).json()["access_token"]
@@ -186,12 +186,12 @@ class TestTuquiDisconnect(HttpCase):
         self.assertEqual(resp.status_code, 401, resp.text)
         self.assertEqual(resp.json()["error"], "invalid_client")
 
-        # Nothing was torn down: state intact and the signing key never rotated.
+        # Nothing was torn down: state intact and the token still live.
         self.client.invalidate_recordset()
         self.assertEqual(self.client.state, "active")
         self.assertIsNotNone(
             verify_access_token(self.env, token),
-            "a failed revoke must not rotate the signing key",
+            "a failed revoke must not revoke the tokens",
         )
         self.assertEqual(
             self._rpc_with_token(token).status_code,
@@ -245,10 +245,10 @@ class TestTuquiDisconnect(HttpCase):
             observed["json"] = json
             observed["timeout"] = timeout
             observed["state_at_call"] = self.client.state
-            observed["key_dead"] = verify_access_token(self.env, token) is None
+            observed["token_dead"] = verify_access_token(self.env, token) is None
             return None
 
-        token = _issue_access_token(self.env, self.client_id)
+        token = _issue_access_token(self.env)
         self.assertIsNotNone(verify_access_token(self.env, token))
 
         with patch(
@@ -266,15 +266,15 @@ class TestTuquiDisconnect(HttpCase):
         self.assertTrue(observed["url"].endswith("/api/onboarding/companion/disconnected"))
         self.assertEqual(observed["json"], {"client_id": self.client_id})
         self.assertEqual(observed["timeout"], 4)
-        # Teardown ran first: state flipped and signing key rotated before the POST.
+        # Teardown ran first: state flipped and tokens revoked before the POST.
         self.assertEqual(observed["state_at_call"], "disconnected")
-        self.assertTrue(observed["key_dead"], "the signing key must rotate before Tuqui is notified")
+        self.assertTrue(observed["token_dead"], "the tokens must be revoked before Tuqui is notified")
 
     @mute_logger("odoo.addons.tuqui.models.tuqui_oauth_client")
     def test_disconnect_completes_when_notify_raises(self):
         """A failing hint must not break the local teardown: state still flips
-        to disconnected, the signing key still rotates, and nothing raises."""
-        token = _issue_access_token(self.env, self.client_id)
+        to disconnected, the tokens are still revoked, and nothing raises."""
+        token = _issue_access_token(self.env)
         self.assertIsNotNone(verify_access_token(self.env, token))
 
         with patch(
@@ -291,7 +291,7 @@ class TestTuquiDisconnect(HttpCase):
         self.assertEqual(self.client.state, "disconnected")
         self.assertIsNone(
             verify_access_token(self.env, token),
-            "the signing key must rotate even when the Tuqui hint fails",
+            "the tokens must be revoked even when the Tuqui hint fails",
         )
 
     def test_disconnect_skips_notify_when_never_activated(self):
