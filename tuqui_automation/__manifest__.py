@@ -1,6 +1,6 @@
 {
     "name": "Tuqui Agent Triggers",
-    "version": "19.0.0.4.0",
+    "version": "19.0.0.5.0",
     "category": "Productivity",
     "summary": (
         "Automation rules that wake up a Tuqui AI agent when something happens in your "
