@@ -85,7 +85,10 @@ export function makeHostBridge({ assistant, post, walks, waits, showMe }) {
                 answerProposal(data, data.payload?.kind || "chatter", () => assistant.proposeChatter(data.payload || {}));
                 return true;
             case "show-me":
-                answerProposal(data, "show_me", () => showMe(data.payload?.goal, readProposalId(data), data.payload?.menu));
+                // The walk is Tuqui's: the screens it crosses are not the person's steps.
+                answerProposal(data, "show_me", () =>
+                    waits.tuquiMoves(() => showMe(data.payload?.goal, readProposalId(data), data.payload?.menu))
+                );
                 return true;
             case "show-me-step-result":
                 walks.onStepResult(data);
@@ -102,7 +105,11 @@ export function makeHostBridge({ assistant, post, walks, waits, showMe }) {
             case "point":
                 if (readProposalId(data)) {
                     // By name, on the screen as it is now: the chat waits for what was found.
-                    answerProposal(data, "point", () => assistant.pointWhenThere(data.payload || {}));
+                    // Opening a record first is Tuqui's move, not a step of the person's.
+                    answerProposal(data, "point", () => {
+                        const point = () => assistant.pointWhenThere(data.payload || {});
+                        return data.payload?.open ? waits.tuquiMoves(point) : point();
+                    });
                 } else {
                     // A control the chat chose from the screen's list of targets.
                     assistant.point(data.payload || {});

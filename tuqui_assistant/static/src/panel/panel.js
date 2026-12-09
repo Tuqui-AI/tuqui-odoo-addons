@@ -997,7 +997,8 @@ export class TuquiPanel extends Component {
                 // Odoo navigation from chat, through doAction (which checks access):
                 // a record, an empty form, any view over a domain, or an action. A
                 // mode this host does not know is refused. Writes nothing.
-                this.tuquiAssistant.navigate(data.payload || {});
+                // Tuqui's move: a wait that listens notes it as Tuqui's, not the person's.
+                this._waits.tuquiMoves(() => this.tuquiAssistant.navigate(data.payload || {}));
                 break;
             case "unread":
                 // Unread notices count from the chat: the systray counter, and the dots

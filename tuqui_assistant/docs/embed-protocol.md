@@ -59,7 +59,7 @@ Host (Odoo) → SPA (iframe):
 { "source": "tuqui-odoo", "type": "auth", "payload": {
     "client_id": "…", "nonce": "…",
     "capabilities": {
-      "odoo_screen": 1,                                               // ver «Qué anuncia el host»
+      "odoo_screen": 2,                                               // ver «Qué anuncia el host»
       "apply_result": ["form_changes", "form_html", "chatter", "show_me", "point", "wait_step"],
       "navigate": ["record", "new", "browse", "action"],
       "switch_company": true } } }                                    // SSO: antes del contexto
@@ -246,7 +246,8 @@ el SPA se puede recargar adentro.
 - **`odoo_screen`**: la versión de lo que el host hace en la pantalla. Con `1`, Tuqui
   ofrece formulario, html, chatter, guardar, selección, la gota, «mostrame cómo» y
   la espera de un paso. Las de formulario, solo con una página abierta
-  (`kind` distinto de `none`). Una tool de pantalla que pide código nuevo acá sube
+  (`kind` distinto de `none`). Con `2`, además, la gota abre un registro sin marcar
+  nada (ver «La gota»). Una tool de pantalla que pide código nuevo acá sube
   el número (`ODOO_SCREEN_VERSION` en el servicio), y Tuqui guarda qué tools van
   con cada versión. Lo anuncian los dos hosts: el embed y el panel de Tuqui.
 - **`navigate`**: los modos de `navigate` que abre. Solo el embed.
@@ -355,6 +356,14 @@ lo marcado ya no está en la pantalla. La gota se va sola a los 30 segundos, o a
 última que llegó al SPA: leer la pantalla para comparar no la reemplaza.
 
 Del lado de Tuqui la lista vive sólo en el turno: no se guarda con el mensaje.
+
+Un `point` con `open` abre ese registro antes de buscar el control. Sin `name` ni
+`field`, sólo lo abre: contesta `opened`, o `rejected` si no se pudo abrir. La espera
+del paso llega después, con el registro ya abierto.
+
+Mientras espera un paso, el host anota lo que mueve Tuqui (un `navigate`, la apertura
+de un `point`, un recorrido) como `Tuqui opened: …`. Esa línea va en el próximo
+`step-event`, pero no cuenta como algo que hizo la persona: sola, no despierta a Tuqui.
 
 ## Contexto de una vista (`kind:"view"`)
 

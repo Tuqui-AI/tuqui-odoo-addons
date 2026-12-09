@@ -34,6 +34,8 @@ export const MAX_WAKES = 10;
 // A screen still loading is not what the person sees yet: the picture waits for the server's
 // answers to land, up to this many short waits (a request that never answers must not hold it).
 const MAX_LOADING_WAITS = 12;
+// How a line Tuqui's own move left starts: the chat reads it as Tuqui's, not the person's.
+export const BY_TUQUI = "Tuqui ";
 // The web client's own generic reads: they open and fill screens, never change data.
 // Odoo's framework methods, not a list of business methods.
 export const FRAMEWORK_READS = new Set([
@@ -149,6 +151,11 @@ export function makeWaitSession({
     // The step the waits are for, and how many times Tuqui was woken for it.
     let step = null;
     let wakes = 0;
+    // Moves Tuqui asked for (a record, a view, a walk) still running: the screens they open
+    // are Tuqui's, noted as such once they land, never as something the person did.
+    let moving = 0;
+    // The person touched the screen while Tuqui moved: where it lands may be theirs.
+    let touchedWhileMoving = false;
 
     function stop() {
         if (!wait) {
@@ -236,7 +243,10 @@ export function makeWaitSession({
      *  names the step: another line is another step, and its count of wakes starts over. */
     function start(proposalId, waitingLine = "") {
         // What the person did after the last report, while Tuqui answered: this step's own.
-        const before = wait?.reported ? wait.happened.map((line) => `before this step: ${line}`) : [];
+        // Tuqui's own moves keep their line as they are: they are no step of the person's.
+        const kept = wait?.reported ? wait.happened : [];
+        const before = kept.map((line) => (line.startsWith(BY_TUQUI) ? line : `before this step: ${line}`));
+        const personActed = kept.some((line) => !line.startsWith(BY_TUQUI));
         const changedBefore = Boolean(wait?.reported && wait.dataChanged);
         stop();
         if (waitingLine !== step) {
@@ -263,7 +273,7 @@ export function makeWaitSession({
             clearTimeout(current.whereTimer);
             current.whereTimer = setTimeout(() => {
                 const now = where();
-                if (wait !== current || now === current.where) {
+                if (wait !== current || moving || now === current.where) {
                     return;
                 }
                 current.where = now;
@@ -296,10 +306,16 @@ export function makeWaitSession({
             }
             current.calls.delete(detail.data.id);
             const error = detail.error && (detail.error.data?.message || detail.error.message || "error");
+            const changed = !error && changedData(detail.result);
             const outcome = error ? "failed: " + String(error).slice(0, 300) : "succeeded";
+            // While Tuqui moves and the person has not touched the screen, the call is the move's own
+            // (a screen loading its data): noted as Tuqui's, and it wakes no one.
+            if (moving && !touchedWhileMoving) {
+                note(current, `${BY_TUQUI}ran: ${call.label} ${outcome}${call.on}`);
+                return;
+            }
             note(current, `${call.label} ${outcome}${call.on}`);
             current.fresh = true;
-            const changed = !error && changedData(detail.result);
             current.dataChanged ||= changed;
             if (error) {
                 // An error is how it ended: no reason to wait for the person to stop.
@@ -310,6 +326,7 @@ export function makeWaitSession({
         };
         // What the person does on screen is noted like a call, then the same quiet.
         const noteAction = (line) => {
+            touchedWhileMoving ||= moving > 0;
             note(current, line);
             current.fresh = true;
             armIdle(current);
@@ -335,6 +352,7 @@ export function makeWaitSession({
         // emptied, so no change event follows): that is something done.
         current.onInput = (ev) => {
             const el = ev.target;
+            touchedWhileMoving ||= moving > 0 && byPerson(ev) && !el.closest?.(OWN_PANEL);
             const sent = ev.key === "Enter" && byPerson(ev) && el.matches?.(READABLE_INPUT);
             if (sent && el.value.trim() && !el.closest(OWN_PANEL)) {
                 noteAction(`typed «${el.value.trim().slice(0, 80)}» and pressed Enter in ${describeControl(el)}`);
@@ -350,7 +368,7 @@ export function makeWaitSession({
         document.addEventListener("change", current.onChange, true);
         wait = current;
         armIdle(current);
-        if (before.length) {
+        if (personActed) {
             current.fresh = true;
             // A change of data in between may already be this step done: tell it now.
             if (changedBefore) {
@@ -359,8 +377,45 @@ export function makeWaitSession({
         }
     }
 
+    /** Run a move Tuqui asked for and answer what it answers, without delay. Once the screen
+     *  settled, where it landed is noted as `Tuqui opened: …`: data for the next report, not
+     *  something that wakes Tuqui. */
+    function tuquiMoves(run) {
+        if (!moving) {
+            touchedWhileMoving = false;
+        }
+        moving++;
+        const done = Promise.resolve().then(run);
+        const settle = () => {
+            moving--;
+            const current = wait;
+            const now = where();
+            if (!current || moving || now === current.where) {
+                return;
+            }
+            current.where = now;
+            const place = now.split("|")[1] || now;
+            if (!touchedWhileMoving) {
+                note(current, `${BY_TUQUI}opened: ${place}`);
+                return;
+            }
+            // The person was at it too: the screen they are on counts as theirs, as noteWhere would.
+            note(current, `opened: ${place}`);
+            current.fresh = true;
+            armIdle(current);
+            armQuiet(current);
+        };
+        // The screen is drawn a moment after the action resolves: wait as long as a settling call.
+        done.then(
+            () => setTimeout(settle, settleMs),
+            () => setTimeout(settle, settleMs)
+        );
+        return done;
+    }
+
     return {
         start,
+        tuquiMoves,
         /** The person wrote in the chat: their message rules, the wait ends without a word.
          *  With an id, only that wait: a cancel that crossed a newer wait leaves it alone. */
         cancel(proposalId) {

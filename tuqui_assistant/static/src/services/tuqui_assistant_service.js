@@ -1063,8 +1063,8 @@ export function switchCompany(company, companyId) {
 
 // What both hosts (the embed and Tuqui's side panel) do on the screen, announced as
 // `capabilities.odoo_screen`. Tuqui keeps the list of tools for each version: it goes
-// up when a screen tool needs new code here.
-export const ODOO_SCREEN_VERSION = 1;
+// up when a screen tool needs new code here. 2: a `point` that only opens a record.
+export const ODOO_SCREEN_VERSION = 2;
 
 // Proposal kinds this host takes. All are answered with `apply-result` but
 // `wait_step`, which answers later with a `step-event`. Announced as
@@ -3300,12 +3300,19 @@ export const tuquiAssistantService = {
 
         /**
          * `pointByName` once the control is there, opening `open` (a record) first
-         * when given: "missing" is only answered after a short look.
+         * when given: "missing" is only answered after a short look. With a record and
+         * no control, it only opens it: "opened", with nothing marked.
          */
         async function pointWhenThere(payload = {}) {
             const { model, resId } = payload.open || {};
             if (typeof model === "string" && Number.isInteger(resId)) {
-                await navigate({ model, mode: "record", resId });
+                const opened = await navigate({ model, mode: "record", resId });
+                if (!payload.name && !payload.field) {
+                    // `navigate` already told the person why it could not open it.
+                    const status = opened ? "opened" : "rejected";
+                    const message = opened ? "" : "The record could not be opened.";
+                    return { status, places: [], applied: [], skipped: [], message };
+                }
             }
             let found = pointByName(payload);
             // The entries of a card's ⋮ («Import File» on a bank) exist only while it is open,
