@@ -3,3 +3,4 @@ access_tuqui_oauth_client_admin,tuqui.oauth.client.admin,model_tuqui_oauth_clien
 access_tuqui_access_log_admin,tuqui.access.log.admin,model_tuqui_access_log,base.group_system,1,1,1,1
 access_tuqui_activation_nonce_admin,tuqui.activation.nonce.admin,model_tuqui_activation_nonce,base.group_system,1,1,1,1
 access_tuqui_event_admin,tuqui.event.admin,model_tuqui_event,base.group_system,1,1,1,1
+access_tuqui_oauth_access_token_admin,tuqui.oauth.access.token.admin,model_tuqui_oauth_access_token,base.group_system,1,0,0,0

@@ -4,6 +4,7 @@ import secrets
 import time
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.addons.tuqui.controllers import rpc as rpc_module
 from odoo.addons.tuqui.controllers.rpc import (
     _DEFAULT_STATEMENT_TIMEOUT_MS,
@@ -711,17 +712,14 @@ class TestTuquiRpcGateway(HttpCase):
     # ─── Token expiry ────────────────────────────────────────────────
 
     def test_expired_access_token_is_rejected(self):
-        """A token whose exp is in the past is refused by /tuqui/rpc with 401,
-        even though its signature still verifies.
-
-        Minted with the real ``_issue_access_token`` helper but with the clock
-        wound back past the TTL so the resulting ``exp`` is already in the past.
-        """
+        """A token past its ``expires_at`` is refused by /tuqui/rpc with 401."""
         from ..controllers import oauth as oauth_mod
 
-        backdated = int(time.time()) - oauth_mod._ACCESS_TOKEN_TTL_SECONDS - 3600
-        with patch.object(oauth_mod.time, "time", return_value=backdated):
-            expired_token = oauth_mod._issue_access_token(self.env, self.client_id)
+        expired_token = oauth_mod._issue_access_token(self.env)
+        Tokens = self.env["tuqui.oauth.access.token"].sudo()
+        Tokens.search([("token_hash", "=", Tokens._digest(expired_token))]).write(
+            {"expires_at": fields.Datetime.subtract(fields.Datetime.now(), seconds=1)}
+        )
 
         resp = self._rpc(
             "res.partner",

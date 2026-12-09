@@ -259,6 +259,7 @@ class TuquiOAuthClient(models.Model):
         """
         self.ensure_one()
         self.write({"client_id": uuid.uuid4().hex})
+        self.env["tuqui.oauth.access.token"]._revoke_all()
 
     def _rotate_secret_silent(self) -> str:
         """Generate a new ``client_secret`` and return the plaintext.
@@ -270,6 +271,8 @@ class TuquiOAuthClient(models.Model):
         beyond the activation handshake.
         """
         self.ensure_one()
+        # Tokens issued under the previous secret must not outlive it.
+        self.env["tuqui.oauth.access.token"]._revoke_all()
         plain_secret = secrets.token_urlsafe(48)
         salt = secrets.token_hex(16)
         self.write(
@@ -388,14 +391,13 @@ class TuquiOAuthClient(models.Model):
         }
 
     def action_disconnect(self):
-        """Tear down the connection: rotate the signing key, then flip state.
+        """Tear down the connection: revoke every access token, then flip state.
 
-        Rotating the key invalidates every outstanding access token, and while
-        ``state == 'disconnected'`` ``/tuqui/oauth/token`` refuses to mint new
-        ones (see ``controllers/oauth.py``). Without the rotation the disconnect
-        would be cosmetic — Tuqui would keep calling until its cached token
-        expired and then quietly re-authenticate. Re-activation (the redirect
-        /exchange) flips state back to 'active'; a new key is minted lazily.
+        While ``state == 'disconnected'`` ``/tuqui/oauth/token`` refuses to mint
+        new tokens (see ``controllers/oauth.py``). Without the revocation the
+        disconnect would be cosmetic — Tuqui would keep calling until its cached
+        token expired and then quietly re-authenticate. Re-activation (the
+        redirect /exchange) flips state back to 'active'.
         """
         self.ensure_one()
         # Decide BEFORE the teardown whether this connection was ever real.
@@ -403,12 +405,7 @@ class TuquiOAuthClient(models.Model):
         # nothing for Tuqui to re-probe, so skip the hint entirely.
         was_connected = bool(self.workspace_id_external) or self.state == "active"
 
-        # Local import: the rotation primitive lives with the token-signing code
-        # in the controller; importing at module load would couple model and
-        # controller import order for no benefit.
-        from ..controllers.oauth import rotate_signing_key
-
-        rotate_signing_key(self.env)
+        self.env["tuqui.oauth.access.token"]._revoke_all()
         # The reported origins go with the connection. Kept, they would make the
         # next activation skip reporting names the new connection never declared,
         # and Tuqui clears its own list on teardown anyway.

@@ -27,8 +27,8 @@ class TestTuquiNeutralize(TransactionCase):
             event_signing_key=production_key,
             acting_user_login="admin",
         )
-        ICP = self.env["ir.config_parameter"].sudo()
-        ICP.set_param("tuqui.oauth.signing_key", "production-key")
+        Tokens = self.env["tuqui.oauth.access.token"].sudo()
+        production_token = Tokens._issue()
         Event = self.env["tuqui.event"].sudo()
         values = {"agent_external_id": "agent-1", "res_model": "res.partner", "res_id": 1}
         pending = Event.create(values)
@@ -42,7 +42,7 @@ class TestTuquiNeutralize(TransactionCase):
         self.assertEqual(copy.client_id, production_client_id)
         self.assertEqual(copy.event_signing_key, production_key)
         self.assertFalse(self.env["tuqui.activation.nonce"].sudo().search([]))
-        self.assertFalse(ICP.get_param("tuqui.oauth.signing_key"))
+        self.assertFalse(Tokens._is_valid(production_token))
         self.assertFalse(pending.exists())
         self.assertTrue(sent.exists(), "delivery history stays")
         # Nothing the copy enqueues leaves it signed as production.

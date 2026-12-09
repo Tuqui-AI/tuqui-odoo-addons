@@ -260,6 +260,7 @@ msgstr "Desconectado"
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_activation_nonce__display_name
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_event__display_name
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_health__display_name
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__display_name
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_client__display_name
 msgid "Display Name"
 msgstr "Nombre en pantalla"
@@ -312,6 +313,7 @@ msgstr "Ejecución"
 
 #. module: tuqui
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_activation_nonce__expires_at
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__expires_at
 msgid "Expires At"
 msgstr "Vence el"
 
@@ -361,6 +363,7 @@ msgstr "Cuántas veces se intentó la entrega."
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_activation_nonce__id
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_event__id
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_health__id
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__id
 #: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_client__id
 msgid "ID"
 msgstr "ID"
@@ -812,6 +815,11 @@ msgid "Timestamp"
 msgstr "Fecha y hora"
 
 #. module: tuqui
+#: model:ir.model.fields,field_description:tuqui.field_tuqui_oauth_access_token__token_hash
+msgid "Token Hash"
+msgstr "Hash del token"
+
+#. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__access_count_7d
 msgid "Total RPC calls logged in tuqui.access.log during the last 7 days."
 msgstr ""
@@ -881,6 +889,11 @@ msgstr "Informe de estado de Tuqui"
 #: model:ir.model.fields,field_description:tuqui.field_res_config_settings__tuqui_last_seen_at
 msgid "Tuqui Last Activity"
 msgstr "Última actividad de Tuqui"
+
+#. module: tuqui
+#: model:ir.model,name:tuqui.model_tuqui_oauth_access_token
+msgid "Tuqui OAuth Access Token"
+msgstr "Token de acceso OAuth de Tuqui"
 
 #. module: tuqui
 #: model:ir.model,name:tuqui.model_tuqui_oauth_client

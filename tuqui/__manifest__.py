@@ -15,6 +15,7 @@
     "data": [
         "security/ir.model.access.csv",
         "data/ir_config_parameter_data.xml",
+        "data/ir_config_parameter_cleanup.xml",
         "data/cron_activation_cleanup.xml",
         "data/cron_tuqui_event.xml",
         "data/cron_frame_origins.xml",

@@ -7,6 +7,10 @@ _logger = logging.getLogger(__name__)
 
 # WhatsApp's own ceiling for a text message; also bounds what one event carries.
 MAX_TEXT = 4096
+# Odoo deletes WhatsApp messages after 15 days; this bounds a chat with a busy past.
+SENT_BEFORE_MAX = 20
+# Outbound states of a message that actually reached WhatsApp.
+LEFT_STATES = ("sent", "delivered", "read", "replied")
 
 
 class DiscussChannel(models.Model):
@@ -17,7 +21,7 @@ class DiscussChannel(models.Model):
         if len(self) != 1 or self.channel_type != "whatsapp" or not message:
             return message
         if kwargs.get("whatsapp_inbound_msg_uid"):
-            self._tuqui_notify(message, "whatsapp_inbound")
+            self._tuqui_notify(message, "whatsapp_inbound", sent_before=True)
         elif (
             kwargs.get("message_type") == "whatsapp_message"
             and not self.env.context.get("tuqui_whatsapp_reply")
@@ -27,7 +31,7 @@ class DiscussChannel(models.Model):
             self._tuqui_notify(message, "whatsapp_human_reply")
         return message
 
-    def _tuqui_notify(self, message, kind):
+    def _tuqui_notify(self, message, kind, sent_before=False):
         """Queue the event for the agent bound to this chat's number. Never raises.
 
         Inbound messages land here from Meta's webhook request: an exception
@@ -38,11 +42,14 @@ class DiscussChannel(models.Model):
             return
         try:
             with self.env.cr.savepoint():
+                values = self._tuqui_message_values(message)
+                if sent_before:
+                    values["sent_before"] = self._tuqui_sent_before_or_nothing(message)
                 self.env["tuqui.event"]._enqueue(
                     agent,
                     "discuss.channel",
                     self.id,
-                    trigger_ref={"kind": kind, "whatsapp": self._tuqui_message_values(message)},
+                    trigger_ref={"kind": kind, "whatsapp": values},
                 )
         except Exception:
             _logger.exception("tuqui_whatsapp: could not queue %s for channel %s", kind, self.id)
@@ -73,3 +80,76 @@ class DiscussChannel(models.Model):
                 for att in message.attachment_ids
             ],
         }
+
+    def _tuqui_sent_before_or_nothing(self, message):
+        """``_tuqui_sent_before``, or nothing when it fails: the customer's message travels regardless."""
+        try:
+            with self.env.cr.savepoint():
+                return self._tuqui_sent_before(message)
+        except Exception:
+            _logger.exception("tuqui_whatsapp: could not read what was sent before message %s", message.id)
+            return []
+
+    def _tuqui_sent_before(self, message):
+        """What the business sent this number from outside the chat since the customer last wrote.
+
+        A template or a mass send leaves from a document, so the chat never told
+        Tuqui about it. What the chat itself carried (a person's or Tuqui's reply)
+        was already reported and stays out.
+        """
+        message = message[:1].sudo()
+        # Odoo opens a new chat for the same number when the last one is not
+        # reachable: the customer's last message may be in any of them.
+        chats = (
+            self.env["discuss.channel"]
+            .sudo()
+            .search(
+                [
+                    ("channel_type", "=", "whatsapp"),
+                    ("wa_account_id", "=", self.wa_account_id.id),
+                    ("whatsapp_number", "=", self.whatsapp_number),
+                ]
+            )
+        )
+        previous = (
+            self.env["mail.message"]
+            .sudo()
+            .search(
+                [
+                    ("model", "=", "discuss.channel"),
+                    ("res_id", "in", chats.ids),
+                    ("author_id", "in", chats.whatsapp_partner_id.ids),
+                    ("id", "<", message.id),
+                ],
+                order="id desc",
+                limit=1,
+            )
+        )
+        domain = [
+            ("wa_account_id", "=", self.wa_account_id.id),
+            ("mobile_number_formatted", "=", self.whatsapp_number),
+            ("message_type", "=", "outbound"),
+            ("state", "in", LEFT_STATES),
+            ("mail_message_id", "<", message.id),
+            "!",
+            "&",
+            ("mail_message_id.model", "=", "discuss.channel"),
+            ("mail_message_id.message_type", "=", "whatsapp_message"),
+        ]
+        if previous:
+            # Posted after the customer last wrote, or posted before and still queued
+            # then: a mass send posts at once and leaves with the cron. What was
+            # already reported comes again at most; Tuqui keeps each message once.
+            domain += ["|", ("mail_message_id", ">", previous.id), ("tuqui_sent_at", ">", previous.date)]
+        sent = self.env["whatsapp.message"].sudo().search(domain, order="id desc", limit=SENT_BEFORE_MAX)
+        result = []
+        for wa in reversed(sent):
+            sent_at = wa.tuqui_sent_at or wa.mail_message_id.date
+            result.append(
+                {
+                    "message_id": wa.mail_message_id.id,
+                    "date": sent_at.isoformat() if sent_at else None,
+                    "text": html2plaintext(wa.mail_message_id.body or "").strip()[:MAX_TEXT],
+                }
+            )
+        return result
