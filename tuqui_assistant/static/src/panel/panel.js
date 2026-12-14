@@ -195,15 +195,11 @@ export class TuquiPanel extends Component {
             // The iframe mounted and the SPA never said hello. It is the ONLY
             // signal available: a frame blocked by `frame-ancestors` is answered
             // 200, so it fires no `onerror` and leaves no network trace. A missing
-            // handshake usually means this domain is not in Tuqui's header, but it
-            // can also just be slow, which is why the copy says both.
+            // handshake can mean the browser blocked the frame or that it is just
+            // slow, which is why the copy says both.
             embedBlocked: false,
             // The SPA said it crashed before greeting: no reason to wait out the timeout.
             embedFailed: false,
-            // Whether Tuqui lets this URL frame the panel, and the main URL to
-            // suggest when it does not. Only read once the frame is stuck.
-            originAuthorized: true,
-            mainOrigin: null,
             // Tuqui said it no longer holds this connection. Asked only once the
             // frame is stuck, and checked before any other reason.
             connectionLost: false,
@@ -253,8 +249,6 @@ export class TuquiPanel extends Component {
                 // No chat is mounted to report notices any more.
                 this.tuquiAssistant.setUnreadNotices(0);
             }
-            this.ui.originAuthorized = boot?.origin_authorized !== false;
-            this.ui.mainOrigin = boot?.main_origin || null;
             // Restore the last conversation from localStorage (keyed by slug to
             // avoid cross-workspace contamination). Used in embedUrl so the iframe
             // loads where the user left off instead of starting a new chat.
@@ -1076,11 +1070,6 @@ export class TuquiPanel extends Component {
     }
     get contractLabel() {
         return _t("Contract");
-    }
-
-    get assistantUrlsDocs() {
-        const lang = (user.lang || "").slice(0, 2);
-        return `https://docs.tuqui.com/${["es", "fr"].includes(lang) ? lang : "en"}/assistant-urls`;
     }
 
     // Hides the card via CSS (it does NOT unmount the iframe → no second SSO

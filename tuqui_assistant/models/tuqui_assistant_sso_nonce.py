@@ -1,9 +1,8 @@
 import logging
 import secrets
-import urllib.parse
 
 import requests
-from odoo import _, api, fields, http, models
+from odoo import _, api, fields, models
 from odoo.addons.tuqui.models.tuqui_oauth_client import CONNECTED_STATES
 from odoo.exceptions import UserError
 
@@ -108,26 +107,6 @@ class TuquiAssistantSsoNonce(models.Model):
             "copy_pending": bool(oauth_client and oauth_client.state == "copy_pending"),
             "base_url": base_url,
             "slug": oauth_client.workspace_id_external if connected else False,
-            **self._embed_origin_hint(oauth_client if connected else None),
-        }
-
-    @api.model
-    def _embed_origin_hint(self, oauth_client) -> dict:
-        """What the stuck-panel message needs to say which URL to use instead.
-
-        Only a boolean and the main URL, never the whole list: the other names
-        Tuqui accepts are not this user's business. Compared against what Tuqui
-        confirmed it stored, by host, on the server's view of this request.
-        """
-        if not oauth_client:
-            return {"origin_authorized": False, "main_origin": False}
-        authorized = (oauth_client.reported_embed_origins or "").split()
-        hosts = {urllib.parse.urlparse(o).netloc for o in authorized}
-        current = http.request.httprequest.host.lower() if http.request else ""
-        base = oauth_client._origin_of(self.env["ir.config_parameter"].sudo().get_param("web.base.url", ""))
-        return {
-            "origin_authorized": current in hosts,
-            "main_origin": base if base in authorized else False,
         }
 
     @api.model

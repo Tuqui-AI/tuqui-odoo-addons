@@ -24,21 +24,9 @@ msgstr ""
 #. module: tuqui_assistant
 #. odoo-javascript
 #: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid ", or ask an admin to add"
-msgstr ""
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
 msgid ""
 ". Tuqui may have taken longer than expected, or the browser may be blocking "
 "the panel on that domain."
-msgstr ""
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "Ask an admin to add"
 msgstr ""
 
 #. module: tuqui_assistant
@@ -273,12 +261,6 @@ msgid "Hide Tuqui"
 msgstr ""
 
 #. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "How to do it"
-msgstr ""
-
-#. module: tuqui_assistant
 #: model:ir.model.fields,field_description:tuqui_assistant.field_tuqui_assistant_sso_nonce__id
 msgid "ID"
 msgstr ""
@@ -383,12 +365,6 @@ msgstr ""
 #. module: tuqui_assistant
 #: model:ir.model.fields,field_description:tuqui_assistant.field_tuqui_assistant_sso_nonce__odoo_uid
 msgid "Odoo Uid"
-msgstr ""
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "Open Odoo from"
 msgstr ""
 
 #. module: tuqui_assistant
@@ -515,12 +491,6 @@ msgstr ""
 #. module: tuqui_assistant
 #. odoo-javascript
 #: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "This URL is not enabled for Tuqui"
-msgstr ""
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
 msgid "This database is a copy of one connected to Tuqui"
 msgstr ""
 
@@ -611,12 +581,6 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
 msgid "You are on"
-msgstr ""
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "in Settings → Tuqui."
 msgstr ""
 
 #. module: tuqui_assistant

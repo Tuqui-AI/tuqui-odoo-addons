@@ -25,24 +25,12 @@ msgstr "%(field)s: se agregaron %(added)s de %(asked)s líneas nuevas."
 #. module: tuqui_assistant
 #. odoo-javascript
 #: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid ", or ask an admin to add"
-msgstr ", o pida a un administrador que agregue"
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
 msgid ""
 ". Tuqui may have taken longer than expected, or the browser may be blocking "
 "the panel on that domain."
 msgstr ""
 ". Puede ser que Tuqui haya tardado más de lo esperado, o que el navegador esté "
 "bloqueando el panel en ese dominio."
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "Ask an admin to add"
-msgstr "Pida a un administrador que agregue"
 
 #. module: tuqui_assistant
 #. odoo-javascript
@@ -298,12 +286,6 @@ msgid "Hide Tuqui"
 msgstr "Ocultar Tuqui"
 
 #. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "How to do it"
-msgstr "Cómo hacerlo"
-
-#. module: tuqui_assistant
 #: model:ir.model.fields,field_description:tuqui_assistant.field_tuqui_assistant_sso_nonce__id
 msgid "ID"
 msgstr "ID"
@@ -424,12 +406,6 @@ msgstr "No hay nada para guardar: el formulario no tiene cambios pendientes."
 #: model:ir.model.fields,field_description:tuqui_assistant.field_tuqui_assistant_sso_nonce__odoo_uid
 msgid "Odoo Uid"
 msgstr "Uid de Odoo"
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "Open Odoo from"
-msgstr "Entre por"
 
 #. module: tuqui_assistant
 #. odoo-javascript
@@ -563,12 +539,6 @@ msgstr "Este Odoo no tiene vista %s, así que no se abrió."
 #. module: tuqui_assistant
 #. odoo-javascript
 #: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "This URL is not enabled for Tuqui"
-msgstr "Esta URL no está habilitada para Tuqui"
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
 msgid "This database is a copy of one connected to Tuqui"
 msgstr "Esta base es una copia de una conectada a Tuqui"
 
@@ -666,12 +636,6 @@ msgstr "Lo que marcó Tuqui ya no está en esta pantalla."
 #: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
 msgid "You are on"
 msgstr "Estás entrando por"
-
-#. module: tuqui_assistant
-#. odoo-javascript
-#: code:addons/tuqui_assistant/static/src/panel/panel.xml:0
-msgid "in Settings → Tuqui."
-msgstr "en Ajustes → Tuqui."
 
 #. module: tuqui_assistant
 #: model:ir.model.fields,help:tuqui_assistant.field_tuqui_assistant_sso_nonce__odoo_uid

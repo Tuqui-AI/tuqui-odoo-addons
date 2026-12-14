@@ -15,10 +15,6 @@ from odoo.exceptions import AccessError
 
 _logger = logging.getLogger(__name__)
 
-# A cron has patience a page load does not, but not unlimited: this runs once
-# per new origin and a hung socket should not hold the job.
-_EMBED_ORIGIN_TIMEOUT_SECONDS = 10
-
 _STATE_SELECTION = [
     ("pending", "Pending activation"),
     ("active", "Active"),
@@ -90,17 +86,6 @@ class TuquiOAuthClient(models.Model):
             "cannot produce a signature. Handed to Tuqui once, in the same "
             "activation exchange as the client secret, and replaced whenever that "
             "secret is rotated."
-        ),
-    )
-    reported_embed_origins = fields.Char(
-        readonly=True,
-        copy=False,
-        groups="base.group_system",
-        help=(
-            "Browser origins this Odoo has already told Tuqui it is served at, "
-            "space separated. Local memory only — Tuqui holds the real list. "
-            "It is here so the report costs one call per new domain ever, "
-            "instead of one per panel open."
         ),
     )
     copy_parent_client_id = fields.Char(
@@ -406,10 +391,7 @@ class TuquiOAuthClient(models.Model):
         was_connected = bool(self.workspace_id_external) or self.state == "active"
 
         self.env["tuqui.oauth.access.token"]._revoke_all()
-        # The reported origins go with the connection. Kept, they would make the
-        # next activation skip reporting names the new connection never declared,
-        # and Tuqui clears its own list on teardown anyway.
-        self.write({"state": "disconnected", "activation_pending": False, "reported_embed_origins": False})
+        self.write({"state": "disconnected", "activation_pending": False})
 
         # Hint Tuqui to re-probe — but only AFTER this transaction COMMITS, via a
         # post-commit callback. Firing it inline (mid-transaction) is a trap: our
@@ -508,14 +490,9 @@ class TuquiOAuthClient(models.Model):
                 "copy_parent_client_id": False,
                 "copy_parent_signing_key": False,
                 "copy_pending_secret": False,
-                # Inherited from production: it says what production reported, not this copy.
-                "reported_embed_origins": False,
             }
         )
         _logger.info("Registered as a test database of Tuqui workspace %s", client.workspace_id_external)
-        # Now and not through the cron, which the neutralize turned off: Tuqui already
-        # stored the copy, so it takes a report signed with the copy's own key.
-        client._cron_report_frame_origins()
         return {"status": "registered"}
 
     def _notify_tuqui_disconnect(self):
@@ -588,208 +565,6 @@ class TuquiOAuthClient(models.Model):
 
         return http_request.httprequest.host_url.rstrip("/")
 
-    @api.model
-    def _declared_frame_origins(self) -> list[str]:
-        """Origins this Odoo is served at, according to its own configuration.
-
-        Deliberately NOT the host of a live request. A request's ``Host`` is
-        chosen by whoever makes the request, so reading it would let any user
-        with a session name an origin and have Tuqui write it into the CSP header
-        meant to constrain them, and fill the cap with values of their choosing
-        so no real domain fitted.
-
-        Two sources, both admin-owned:
-
-        * ``web.base.url``, the canonical public URL, which is also what the
-          companion registered as its callback.
-        * The domain of every published website, which is how a multi-domain
-          instance is configured in the first place: Odoo routes by ``Host``
-          against these values, so a name that is not here serves no website.
-
-        ``website`` is not a dependency of this module, so the second source is
-        read only when the model is present. An instance without it reports one
-        origin, which is exactly today's behaviour.
-
-        Returns full origins WITH scheme. The scheme is ours to state and nobody
-        else's to guess: a proxy that terminates TLS hands us plain HTTP, so an
-        origin inferred downstream from what we see would say ``http`` for a page
-        the browser loaded over ``https``, and match nothing.
-        """
-        origins: list[str] = []
-
-        base_url = self.env["ir.config_parameter"].sudo().get_param("web.base.url", "")
-        base_origin = self._origin_of(base_url)
-        if base_origin:
-            origins.append(base_origin)
-
-        website = self.env.get("website")
-        if website is not None:
-            # `domain` is free text an admin typed: it may be bare, carry a path,
-            # or be empty on a single-website instance. `_origin_of` sorts that out
-            # and drops what it cannot read.
-            for domain in website.sudo().search([]).mapped("domain"):
-                origin = self._origin_of(domain)
-                if origin:
-                    origins.append(origin)
-
-        # Names neither source knows, typically the SaaS internal host people
-        # log in through. Set by an admin in Settings, like `web.base.url`.
-        # The platform one is written by the hosting platform from the domains it
-        # serves; it is kept apart so a sync never overwrites what an admin typed.
-        params = self.env["ir.config_parameter"].sudo()
-        for key in ("tuqui.extra_embed_origins", "tuqui.platform_embed_origins"):
-            for value in params.get_param(key, "").replace(",", " ").split():
-                origin = self._origin_of(value)
-                if origin:
-                    origins.append(origin)
-
-        return list(dict.fromkeys(origins))
-
-    @staticmethod
-    def _origin_of(value: str | None) -> str | None:
-        """``scheme://host[:port]`` out of a configured URL, or None.
-
-        A bare host gets ``https``, which is the only safe assumption for a value
-        an admin typed as a public domain. Anything hostless or unparseable is
-        dropped rather than guessed at.
-        """
-        if not value or not value.strip():
-            return None
-        candidate = value.strip()
-        if "://" not in candidate:
-            candidate = f"https://{candidate}"
-        try:
-            parsed = urllib.parse.urlparse(candidate)
-            host = (parsed.hostname or "").lower()
-            port = parsed.port
-        except ValueError:
-            return None
-        if not host or parsed.scheme.lower() not in ("http", "https"):
-            return None
-        # Punycode, because `frame-ancestors` is ASCII. A domain an admin typed
-        # with an ñ or an accent — ordinary in .ar — is a perfectly good website
-        # domain that Tuqui has no choice but to refuse, so without this it gets
-        # reported every single day and authorized never.
-        try:
-            host = host.encode("idna").decode("ascii")
-        except UnicodeError:
-            return None
-        scheme = parsed.scheme.lower()
-        return f"{scheme}://{host}:{port}" if port else f"{scheme}://{host}"
-
-    @api.model
-    def _cron_report_frame_origins(self) -> None:
-        """Declare this instance's domains to Tuqui when the set changes.
-
-        Runs on a cron and not in the panel's bootstrap. The bootstrap looked
-        tempting because it is the moment a browser is present, but it is also
-        `onWillStart` of a `main_components` component, so every page load of
-        every user would have waited on an HTTP call to another host — and since
-        a failure is not remembered, a Tuqui that was down would have made the
-        customer's Odoo slow to load for as long as it stayed down. Coupling
-        their backend's latency to our availability is a worse bug than the one
-        this feature fixes.
-
-        Sends the WHOLE list and lets Tuqui replace what it had. Reporting one
-        origin at a time could only ever add, so a domain removed from a website
-        stayed authorized forever and kept its slot in the cap; the same went for
-        whatever Odoo wrote into `web.base.url` the day an admin logged in over
-        an IP or a tunnel (it overwrites the parameter unless
-        `web.base.url.freeze` is set). With the full list the row mirrors what we
-        declare, so a removal takes effect on its own.
-
-        Silent when nothing changed: the comparison is against a local copy of
-        what we last sent, so a steady instance makes no network call at all.
-        """
-        client = self._get_singleton()
-        if not client or client.state not in CONNECTED_STATES or not client.client_id:
-            return
-
-        declared = client._declared_frame_origins()
-        reported = (client.sudo().reported_embed_origins or "").split()
-        if declared == reported:
-            return
-        client._post_frame_origins(declared)
-
-    @api.model
-    def report_frame_origins(self) -> bool:
-        """Report this instance's domains now, for a hosting platform over JSON-RPC.
-
-        The platform changes ``web.base.url`` and ``tuqui.platform_embed_origins``
-        by SQL, so no code here runs when a customer adds a domain. It calls this
-        right after, instead of leaving the panel blocked on the new domain until
-        the daily cron, which may not even run on that database.
-
-        Returns:
-            True, also when nothing was sent: not connected or nothing changed.
-
-        Raises:
-            AccessError: if the caller is not an Odoo administrator.
-        """
-        if not self.env.is_system():
-            raise AccessError(_("Only Odoo administrators can report the domains of this database to Tuqui."))
-        self.sudo()._cron_report_frame_origins()
-        return True
-
-    def _post_frame_origins(self, origins: list[str]) -> None:
-        """Send the list. Remembers it only when Tuqui answers with what stuck.
-
-        What comes back is what Tuqui actually stored, which is not always what
-        we sent: it truncates at its cap and drops anything that fails its own
-        validation. Remembering the ANSWER rather than the request is what makes
-        the next run retry a domain that did not fit, instead of filing it as
-        reported and never mentioning it again.
-
-        Nothing here raises. It is a cron, and a Tuqui that is down or slow costs
-        a log line and a retry tomorrow.
-        """
-        self.ensure_one()
-        body = json.dumps({"origins": origins}, separators=(",", ":"), sort_keys=True)
-        timestamp = int(time.time())
-        try:
-            # `_sign_outbound` is inside the guard, not only the POST: it raises
-            # ValueError on a database activated before signing keys existed and
-            # whose key Tuqui has not minted yet. That is a live state with a
-            # documented fix of its own, and it must not turn a cron into a
-            # traceback.
-            signature = self._sign_outbound(body, timestamp)
-            response = requests.post(
-                f"{self._get_tuqui_base_url()}/v1/companion/embed-origins",
-                data=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "X-Tuqui-Client-Id": self.client_id,
-                    "X-Tuqui-Signature": f"t={timestamp},v1={signature}",
-                },
-                timeout=_EMBED_ORIGIN_TIMEOUT_SECONDS,
-            )
-        except Exception as exc:  # noqa: BLE001 — a cron must not fail on this
-            _logger.info("Could not report frame origins to Tuqui: %s", exc)
-            return
-
-        if not 200 <= response.status_code < 300:
-            _logger.info("Tuqui refused the frame origins: HTTP %s", response.status_code)
-            return
-
-        try:
-            stored = response.json().get("origins") or []
-        except ValueError:
-            _logger.info("Tuqui answered the frame origins with a body we could not read")
-            return
-        if not isinstance(stored, list):
-            return
-        stored = [o for o in stored if isinstance(o, str)]
-        if stored != origins:
-            # Not an error, and worth saying out loud: these are the domains whose
-            # panel stays blocked, and the difference is invisible from a 200.
-            _logger.info(
-                "Tuqui stored %s of the %s frame origins reported; missing: %s",
-                len(stored),
-                len(origins),
-                [o for o in origins if o not in stored],
-            )
-        self.sudo().write({"reported_embed_origins": " ".join(stored)})
-
     def action_open_tuqui(self):
         """Open the connected Tuqui workspace in a new tab.
 
@@ -831,16 +606,7 @@ class TuquiOAuthClient(models.Model):
         vals = {"state": "active", "activated_at": fields.Datetime.now(), "activation_pending": False}
         if workspace_id_external:
             vals["workspace_id_external"] = workspace_id_external
-        # Forgotten here and not only on disconnect. A teardown started on
-        # Tuqui's side revokes us over HTTP, and that call can fail: Tuqui then
-        # has an empty list and we still think we reported everything, so the
-        # next connection never re-declares its domains. Clearing at the moment
-        # the connection becomes live costs nothing and does not depend on a
-        # request having succeeded.
-        vals["reported_embed_origins"] = False
         self.write(vals)
-        # No report from here: the domains travel in the exchange answer. A report
-        # sent now reached Tuqui before it stored this client_id, and was refused.
 
     def touch_last_seen(self):
         self.ensure_one()
