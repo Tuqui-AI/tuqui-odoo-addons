@@ -4,7 +4,7 @@ from odoo.exceptions import UserError
 # Settings shows the connection state read-only; transitions happen through the
 # actions below. Reuse the canonical selection from the client model so the two
 # never drift when a state is added.
-from .tuqui_oauth_client import _STATE_SELECTION, CONNECTED_STATES
+from .tuqui_oauth_client import _STATE_SELECTION
 
 
 class ResConfigSettings(models.TransientModel):
@@ -51,16 +51,6 @@ class ResConfigSettings(models.TransientModel):
         ),
     )
 
-    tuqui_extra_embed_origins = fields.Char(
-        string="Additional URLs for Tuqui Assistant",
-        config_parameter="tuqui.extra_embed_origins",
-        help=(
-            "Other URLs people open this Odoo from, separated by spaces or commas "
-            "(e.g. https://erp.mycompany.com). Tuqui Assistant only loads on the "
-            "URLs Tuqui knows: web.base.url, the websites' domains and these."
-        ),
-    )
-
     @api.model
     def get_values(self):
         res = super().get_values()
@@ -87,10 +77,6 @@ class ResConfigSettings(models.TransientModel):
         client = self.env["tuqui.oauth.client"].sudo()._get_singleton()
         if client and client.read_only != self.tuqui_read_only:
             client.write({"read_only": self.tuqui_read_only})
-        # Sent now and not left to the cron: on a database whose crons do not run,
-        # a domain saved here never reached Tuqui. A no-op when the list did not change.
-        if client and client.state in CONNECTED_STATES:
-            client._cron_report_frame_origins()
 
     # ---------- Actions (thin proxies to the singletons) ----------
 

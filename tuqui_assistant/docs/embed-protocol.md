@@ -25,7 +25,7 @@ lee el `tuqui.oauth.client` activado y devuelve `{connected, base_url, slug}`:
 | Odoo | Base de Tuqui a embeber | `tuqui.base_url` del oauth client (default `https://tuqui.com`). |
 | Odoo | Workspace a abrir | `workspace_id_external` (slug) capturado al activar el companion. |
 | Odoo | Estado de conexión | `connected = state=='active' AND hay slug`. Si es false, el panel muestra un prompt "conectá Tuqui desde Ajustes" — **sin fallback nativo**. |
-| Tuqui | Permitir el framing | header CSP `frame-ancestors` en `tuqui_core/main.py` (env `EMBED_FRAME_ANCESTORS`). Reemplaza el viejo `X-Frame-Options: DENY`. |
+| Tuqui | Permitir el framing | `frame-ancestors *` en `/embed/<slug>`: el panel se puede contener desde cualquier dominio, sin lista de dominios por base. Lo que protege la sesión es el nonce (ver «Auth»). |
 | Tuqui | Modo embed | ruta `/embed/:slug` + flag `?embed=1` → renderiza el chat sin `AppShell`. |
 
 El host arma el src del iframe como `{base_url}/embed/{slug}?embed=1`
@@ -48,8 +48,12 @@ loguea adentro. En cambio:
 3. El SPA reenvía el nonce a Tuqui; Tuqui lo canjea vía
    `POST /tuqui_assistant/sso/exchange` (auth = el nonce mismo, single-use,
    atómico), recibe `{odoo_uid, client_id}`, lo mapea a un member del workspace y
-   mintea un token de sesión corto. Nunca viaja un secreto: el módulo no guarda
+   mintea la sesión del panel. Nunca viaja un secreto: el módulo no guarda
    el client secret en plano y el nonce es la única credencial en tránsito.
+4. La sesión vive en memoria del iframe y se arma con el nonce en cada apertura;
+   lo único que se guarda es el token de renovación. El SPA acepta mensajes solo
+   del origen que le mandó el `auth`, y la sesión queda atada al slug del embed:
+   no sirve para otro workspace.
 
 ## Mensajes `postMessage`
 
@@ -480,8 +484,8 @@ que el iframe siga vivo.
 `targetOrigin`: el host usa `new URL(base_url).origin`. El host valida que cada
 mensaje entrante venga del iframe montado (`ev.source === iframe.contentWindow`)
 **y** de un origin concreto que matchee el del SPA — nunca acepta `"*"` (si la
-base no resuelve, descarta el mensaje). El SPA captura el origin del host de su
-primer mensaje.
+base no resuelve, descarta el mensaje). El SPA fija el origin del host con el
+mensaje `auth` y descarta lo que llegue de otro.
 
 ## Archivos
 

@@ -73,14 +73,6 @@
                             Reads still follow each user's own Odoo permissions.
                         </div>
                     </div>
-                    <div invisible="tuqui_state not in ('active', 'test')" class="mt16">
-                        <label for="tuqui_extra_embed_origins" class="o_form_label fw-bold d-block mb-1"/>
-                        <field name="tuqui_extra_embed_origins" placeholder="https://erp.mycompany.com"/>
-                        <div class="text-muted small mt-1">
-                            Other URLs people open this Odoo from. Tuqui Assistant only loads on
-                            this Odoo's main URL, its websites' domains and these.
-                        </div>
-                    </div>
                 </setting>
             </xpath>
         </field>

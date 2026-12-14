@@ -9,7 +9,6 @@ from . import test_res_config_settings
 from . import test_tuqui_event
 from . import test_tuqui_notify_action
 from . import test_signing_key_route
-from . import test_embed_origin_report
 from . import test_neutralize
 from . import test_test_copy
 from . import test_issue_activation_code
