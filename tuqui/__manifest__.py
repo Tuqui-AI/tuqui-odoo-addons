@@ -1,6 +1,6 @@
 {
     "name": "Tuqui Companion",
-    "version": "20.0.1.9.0",
+    "version": "20.0.1.10.0",
     "category": "Productivity",
     "summary": "One-click activation for Tuqui: registers this instance and handles the OAuth connection from Settings. For Odoo.sh and On-Premise.",
     "author": "Tuqui-AI",
@@ -17,7 +17,6 @@
         "data/ir_config_parameter_cleanup.xml",
         "data/cron_activation_cleanup.xml",
         "data/cron_tuqui_event.xml",
-        "data/cron_frame_origins.xml",
         "views/tuqui_access_log_views.xml",
         "views/tuqui_event_views.xml",
         "views/ir_actions_server_views.xml",

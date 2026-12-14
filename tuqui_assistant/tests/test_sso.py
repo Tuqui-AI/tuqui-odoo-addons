@@ -40,23 +40,7 @@ class TestTuquiAssistantSsoNonceModel(TransactionCase):
         self.assertTrue(boot["base_url"], "base_url must always be present")
         # Exact contract: the payload is resolved from local state only, with no
         # HTTP call to Tuqui (this test used to reach the network for the plan flag).
-        self.assertEqual(
-            set(boot), {"connected", "copy_pending", "base_url", "slug", "origin_authorized", "main_origin"}
-        )
-
-    def test_embed_bootstrap_suggests_the_main_url_only_when_tuqui_has_it(self):
-        self.env["ir.config_parameter"].sudo().set_str("web.base.url", "https://www.ityregroup.com.ar")
-        self.oauth_client.sudo().write({"reported_embed_origins": "https://tienda.example.com"})
-        self.assertFalse(self.Nonce.embed_bootstrap()["main_origin"])
-
-        self.oauth_client.sudo().write(
-            {"reported_embed_origins": "https://www.ityregroup.com.ar https://tienda.example.com"}
-        )
-        boot = self.Nonce.embed_bootstrap()
-        # One URL, never the whole list.
-        self.assertEqual(boot["main_origin"], "https://www.ityregroup.com.ar")
-        # No live request here, so this page's host is not among them.
-        self.assertFalse(boot["origin_authorized"])
+        self.assertEqual(set(boot), {"connected", "copy_pending", "base_url", "slug"})
 
     def test_embed_bootstrap_not_connected_without_slug(self):
         self.oauth_client.write({"workspace_id_external": False})

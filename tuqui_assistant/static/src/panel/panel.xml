@@ -95,14 +95,6 @@
                                 Ask an admin to reconnect Tuqui in Settings → Tuqui.
                             </p>
                         </t>
-                        <t t-elif="!this.ui.originAuthorized">
-                            <p class="o-tuqui-msg-title mb-1">This URL is not enabled for Tuqui</p>
-                            <p class="o-tuqui-msg-body mb-0">
-                                <t t-if="this.ui.mainOrigin">Open Odoo from <b t-out="this.ui.mainOrigin"/>, or ask an admin to add <b t-out="this.currentOrigin"/> in Settings → Tuqui.</t>
-                                <t t-else="">Ask an admin to add <b t-out="this.currentOrigin"/> in Settings → Tuqui.</t>
-                                <a t-att-href="this.assistantUrlsDocs" target="_blank" rel="noopener">How to do it</a>
-                            </p>
-                        </t>
                         <t t-elif="this.ui.embedFailed">
                             <p class="o-tuqui-msg-title mb-1">Tuqui could not open</p>
                             <p class="o-tuqui-msg-body mb-0">
