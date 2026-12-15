@@ -617,6 +617,12 @@ msgid "The Tuqui agent this automation notifies."
 msgstr ""
 
 #. module: tuqui
+#. odoo-javascript
+#: code:addons/tuqui/static/src/widget_changes.js:0
+msgid "The assistant made a change. Save or discard what you are editing to see it."
+msgstr ""
+
+#. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__copy_parent_client_id
 msgid ""
 "The client id this copy inherited, kept until it registered as a test "

@@ -23,6 +23,10 @@
         "views/ir_actions_server_views.xml",
         "views/res_config_settings_views.xml",
     ],
+    "assets": {
+        "web.assets_backend": ["tuqui/static/src/**/*"],
+        "web.assets_unit_tests": ["tuqui/static/tests/**/*"],
+    },
     "installable": True,
     "application": False,
     "auto_install": False,
