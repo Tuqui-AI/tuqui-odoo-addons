@@ -1108,3 +1108,119 @@ msgstr "El nonce de activación necesita un client_id."
 #: model_terms:ir.ui.view,arch_db:tuqui.res_config_settings_view_form
 msgid "https://erp.mycompany.com"
 msgstr "https://erp.mycompany.com"
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Only customers can link a WhatsApp number."
+msgstr "Solo los clientes pueden vincular un número de WhatsApp."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+#, python-format
+msgid "Link WhatsApp %(number)s to %(name)s?"
+msgstr "¿Vincular el WhatsApp %(number)s a %(name)s?"
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "From then on, the assistant answers this number as you."
+msgstr "Desde ahí, el asistente le responde a este número como a vos."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Yes, it's my number"
+msgstr "Sí, es mi número"
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "We could not link this number."
+msgstr "No pudimos vincular este número."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Your WhatsApp"
+msgstr "Tu WhatsApp"
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "No number is linked to your user."
+msgstr "No hay ningún número vinculado a tu usuario."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "The assistant answers these numbers as you."
+msgstr "El asistente les responde a estos números como a vos."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Too many attempts. Try again in a minute."
+msgstr "Demasiados intentos. Probá de nuevo en un minuto."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "The assistant is not connected to this site right now."
+msgstr "El asistente no está conectado a este sitio en este momento."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Unlink"
+msgstr "Desvincular"
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_link.py:0
+#, python-format
+msgid "<p>Your WhatsApp number <b>%(number)s</b> was linked to your user: from now on the assistant answers it as you.</p><p>Wasn't you? <a href='%(url)s'>Unlink it here</a>.</p>"
+msgstr "<p>Tu número de WhatsApp <b>%(number)s</b> quedó vinculado a tu usuario: desde ahora el asistente le responde como a vos.</p><p>¿No fuiste vos? <a href='%(url)s'>Desvinculalo acá</a>.</p>"
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_link.py:0
+msgid "Your WhatsApp number was linked"
+msgstr "Vinculamos tu número de WhatsApp"
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "Tuqui is not connected to this database."
+msgstr "Tuqui no está conectado a esta base."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "This user cannot talk to a Tuqui agent."
+msgstr "Este usuario no puede hablar con un agente de Tuqui."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "Only portal users can act through a published Tuqui agent."
+msgstr "Solo los usuarios de portal pueden actuar a través de un agente publicado de Tuqui."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "A portal user needs a session to talk to a Tuqui agent."
+msgstr "Un usuario de portal necesita una sesión para hablar con un agente de Tuqui."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "Too many requests. Try again in a minute."
+msgstr "Demasiados pedidos. Probá de nuevo en un minuto."
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "WhatsApp ID: %(id)s"
+msgstr "ID de WhatsApp: %(id)s"

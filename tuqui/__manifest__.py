@@ -16,6 +16,7 @@
         "data/ir_config_parameter_data.xml",
         "data/ir_config_parameter_cleanup.xml",
         "data/cron_activation_cleanup.xml",
+        "data/cron_visitor_grant_cleanup.xml",
         "data/cron_tuqui_event.xml",
         "views/tuqui_access_log_views.xml",
         "views/tuqui_event_views.xml",

@@ -32,3 +32,14 @@ BEGIN
         DELETE FROM tuqui_event WHERE state = 'pending';
     END IF;
 END $$;
+-- production's visitors (widget grants, WhatsApp links) are not the copy's;
+-- guarded because the code can be newer than the schema (no -u tuqui yet)
+DO $$
+BEGIN
+    IF to_regclass('tuqui_visitor_grant') IS NOT NULL THEN
+        DELETE FROM tuqui_visitor_grant;
+    END IF;
+    IF to_regclass('tuqui_visitor_link') IS NOT NULL THEN
+        DELETE FROM tuqui_visitor_link;
+    END IF;
+END $$;
