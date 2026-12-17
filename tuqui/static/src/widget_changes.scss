@@ -1,0 +1,17 @@
+// Tuqui's green (#3f5e4e), translucent so it reads on a light and on a dark backend.
+@keyframes o_tuqui_changed {
+    0%,
+    35% {
+        background-color: rgba(63, 94, 78, 0.16);
+        box-shadow: 0 0 0 4px rgba(63, 94, 78, 0.16);
+    }
+    100% {
+        background-color: transparent;
+        box-shadow: 0 0 0 4px transparent;
+    }
+}
+
+.o_tuqui_changed {
+    animation: o_tuqui_changed 1.5s ease-out;
+    border-radius: 2px;
+}
