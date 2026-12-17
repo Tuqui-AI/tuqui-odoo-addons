@@ -24,6 +24,10 @@
         "views/res_config_settings_views.xml",
         "security/ir.access.csv",
     ],
+    "assets": {
+        "web.assets_backend": ["tuqui/static/src/**/*"],
+        "web.assets_unit_tests": ["tuqui/static/tests/**/*"],
+    },
     "installable": True,
     "application": False,
     "auto_install": False,
