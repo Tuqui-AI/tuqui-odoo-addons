@@ -982,3 +982,119 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:tuqui.res_config_settings_view_form
 msgid "https://erp.mycompany.com"
 msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Only customers can link a WhatsApp number."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+#, python-format
+msgid "Link WhatsApp %(number)s to %(name)s?"
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "From then on, the assistant answers this number as you."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Yes, it's my number"
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "We could not link this number."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Your WhatsApp"
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "No number is linked to your user."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "The assistant answers these numbers as you."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Too many attempts. Try again in a minute."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "The assistant is not connected to this site right now."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "Unlink"
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_link.py:0
+#, python-format
+msgid "<p>Your WhatsApp number <b>%(number)s</b> was linked to your user: from now on the assistant answers it as you.</p><p>Wasn't you? <a href='%(url)s'>Unlink it here</a>.</p>"
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_link.py:0
+msgid "Your WhatsApp number was linked"
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "Tuqui is not connected to this database."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "This user cannot talk to a Tuqui agent."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "Only portal users can act through a published Tuqui agent."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "A portal user needs a session to talk to a Tuqui agent."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/models/tuqui_visitor_grant.py:0
+msgid "Too many requests. Try again in a minute."
+msgstr ""
+
+#. module: tuqui
+#. odoo-python
+#: code:addons/tuqui/controllers/visitor_link.py:0
+msgid "WhatsApp ID: %(id)s"
+msgstr ""

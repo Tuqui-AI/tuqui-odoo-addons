@@ -8,3 +8,5 @@ from . import res_config_settings
 from . import tuqui_health
 from . import ir_actions_report
 from . import res_users
+from . import tuqui_visitor_grant
+from . import tuqui_visitor_link
