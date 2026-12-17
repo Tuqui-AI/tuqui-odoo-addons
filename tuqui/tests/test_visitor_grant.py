@@ -514,6 +514,14 @@ class TestTuquiVisitorGrant(HttpCase):
         # Acts as the portal user, with no browser session behind it.
         self.assertEqual(self._rpc(data["grant"], "res.partner", "search_count", args=[[]]).status_code, 200)
 
+    def test_linking_mails_the_owner_where_to_undo_it(self):
+        self.portal_user.email = "joel@example.com"
+        with patch.object(type(self.env["ir.mail_server"]), "send_email", autospec=True) as send:
+            self._whatsapp_login()
+        message = send.call_args.args[1]
+        self.assertEqual(message["To"], "joel@example.com")
+        self.assertIn("/tuqui/whatsapp/link", message.get_body(("html",)).get_content())
+
     def test_a_business_scoped_id_links_with_the_number_the_person_saw(self):
         data = self._whatsapp_login(address="US.13491208655302741918", shown="5493415551234")
         self.assertEqual(data["address"], "5493415551234")

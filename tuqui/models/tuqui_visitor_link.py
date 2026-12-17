@@ -114,7 +114,7 @@ class TuquiVisitorLink(models.Model):
         )
         server = self.env["ir.mail_server"].sudo()
         company = user.company_id or self.env.company
-        message = server.build_email(
+        message = server._build_email__(
             email_from=company.email or f"noreply@{(base.split('//')[-1] or 'localhost').split('/')[0]}",
             email_to=[email],
             subject=_("Your WhatsApp number was linked"),
