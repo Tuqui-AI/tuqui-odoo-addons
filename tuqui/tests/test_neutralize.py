@@ -52,6 +52,18 @@ class TestTuquiNeutralize(TransactionCase):
         post.assert_not_called()
         self.assertEqual(late.state, "pending")
 
+    def test_a_copy_forgets_the_visitors_of_production(self):
+        user = self.env.ref("base.public_user")
+        self.env["tuqui.visitor.grant"].sudo().create(
+            {"nonce_hash": "x", "nonce_expires_at": "2030-01-01 00:00:00", "user_id": user.id, "embed_id": "e"}
+        )
+        self.env["tuqui.visitor.link"].sudo().create({"user_id": user.id})
+
+        self._neutralize()
+
+        self.assertFalse(self.env["tuqui.visitor.grant"].sudo().search([]))
+        self.assertFalse(self.env["tuqui.visitor.link"].sudo().search([]))
+
     def test_a_copy_of_a_database_never_connected_starts_clean(self):
         OAuthClient = self.env["tuqui.oauth.client"].sudo()
         OAuthClient._get_or_create_singleton()

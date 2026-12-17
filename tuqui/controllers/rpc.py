@@ -559,6 +559,90 @@ def _without_reserved_keys(context):
     return {key: value for key, value in context.items() if key not in _RESERVED_CONTEXT_KEYS}
 
 
+# What the public visitor may call: reads over a flat domain, nothing that reaches
+# another model. Each method names its arguments, positional first.
+_PUBLIC_METHODS = {
+    "search_read": ("domain", "fields", "offset", "limit", "order"),
+    "search_count": ("domain", "limit"),
+    "read": ("ids", "fields", "load"),
+    "read_group": ("domain", "fields", "groupby", "offset", "limit", "orderby", "lazy"),
+    "formatted_read_group": ("domain", "groupby", "aggregates", "having", "offset", "limit", "order"),
+    "fields_get": ("allfields", "attributes"),
+}
+_PUBLIC_CONTEXT_KEYS = frozenset({"lang", "tz"})
+_DOMAIN_OPERATORS = frozenset({"&", "|", "!"})
+# A relational field is compared by id only: a text runs the other model's name
+# search (``create_uid ilike x`` tests users' logins).
+_RELATIONAL_TYPES = frozenset({"many2one", "one2many", "many2many", "many2one_reference"})
+_ID_OPERATORS = frozenset({"=", "!=", "in", "not in"})
+
+
+def _is_id(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _plain_names(value, *, allow_none=True):
+    """A list of field names, each on this model: no dotted path and no nested spec."""
+    if value is None:
+        return allow_none
+    names = [value] if isinstance(value, str) else value
+    return isinstance(names, (list, tuple)) and all(isinstance(name, str) and "." not in name for name in names)
+
+
+def _flat_domain(model, domain):
+    """Whether every leaf of ``domain`` reads ``model`` alone, whatever operators surround it."""
+    if not isinstance(domain, (list, tuple)):
+        return False
+    for item in domain:
+        if isinstance(item, str):
+            if item not in _DOMAIN_OPERATORS:
+                return False
+            continue
+        if not (isinstance(item, (list, tuple)) and len(item) == 3):
+            return False
+        name, operator, value = item
+        if not isinstance(name, str) or not isinstance(operator, str) or name not in model._fields:
+            return False
+        if model._fields[name].type in _RELATIONAL_TYPES:
+            ids = value if isinstance(value, (list, tuple)) else [value]
+            if operator.lower() not in _ID_OPERATORS or not all(_is_id(v) or v is False for v in ids):
+                return False
+    return True
+
+
+def _public_call_refused(model, method, args, kwargs):
+    """Whether a public visitor's call goes past a plain read of ``model``. Unknown arguments count as past."""
+    names = _PUBLIC_METHODS.get(method)
+    if names is None or len(args) > len(names):
+        return True
+    call = dict(zip(names, args))
+    for key, value in kwargs.items():
+        if key == "context":
+            if not isinstance(value, dict):
+                return True
+        elif key not in names or key in call:
+            return True
+        else:
+            call[key] = value
+    checks = {
+        "domain": lambda v: _flat_domain(model, v),
+        "fields": _plain_names,
+        "groupby": _plain_names,
+        "aggregates": _plain_names,
+        "attributes": _plain_names,
+        "order": _plain_names,
+        "orderby": _plain_names,
+        "having": lambda v: not v,
+        "ids": lambda v: _is_id(v) or (isinstance(v, (list, tuple)) and all(_is_id(i) for i in v)),
+        "offset": lambda v: v is None or _is_id(v),
+        "limit": lambda v: v is None or _is_id(v),
+        "lazy": lambda v: isinstance(v, bool),
+        "load": lambda v: v is None or isinstance(v, str),
+        "allfields": _plain_names,
+    }
+    return not all(checks[key](value) for key, value in call.items())
+
+
 def _agent_run_id():
     """The ``X-Tuqui-Agent-Id`` header: the agent whose run makes this call.
 
@@ -755,6 +839,10 @@ _POLICY_DENY_403 = frozenset(
         "connection_read_only",
         "read_only_mode",
         "requires_acting_user",
+        "invalid_visitor_grant",
+        "visitor_grant_with_acting_uid",
+        "model_not_allowed_for_public",
+        "call_not_allowed_for_public",
     }
 )
 
@@ -855,12 +943,29 @@ class TuquiRpc(http.Controller):
         # Presence of the acting-uid header picks the path:
         #   * MEMBER PATH (uid present) → resolve + vet the member, run with_user.
         #   * CONNECTION PATH (no uid)  → run as superuser, locked to reads.
+        #   * VISITOR PATH (grant present) → the user comes from the grant this
+        #     database issued (``tuqui.visitor.grant``), never from a uid the
+        #     caller names; it may be a portal user or the website's public user.
         acting_uid = request.httprequest.headers.get("X-Tuqui-Acting-Uid") or ""
-        is_connection = not acting_uid
+        visitor_grant = request.httprequest.headers.get("X-Tuqui-Visitor-Grant")
+        visitor = None
+        acting_denied = None
+        # Present but empty is a broken grant, not the connection path.
+        if visitor_grant is not None:
+            if acting_uid:
+                acting_denied = "visitor_grant_with_acting_uid"
+            else:
+                visitor = env["tuqui.visitor.grant"].sudo()._resolve(visitor_grant)
+                if not visitor:
+                    acting_denied = "invalid_visitor_grant"
+        is_connection = not acting_uid and visitor_grant is None
         if is_connection:
             acting_user = None
+        elif visitor:
+            acting_user = visitor.user_id
         else:
-            acting_user, acting_denied = _resolve_acting_member(env, acting_uid)
+            if not acting_denied:
+                acting_user, acting_denied = _resolve_acting_member(env, acting_uid)
             if acting_denied:
                 # Fires before the member is resolved → acting_user is None.
                 _log(
@@ -878,7 +983,9 @@ class TuquiRpc(http.Controller):
                 )
                 return _error(
                     acting_denied,
-                    f"Acting user refused (uid={acting_uid!r})",
+                    "Visitor grant refused"
+                    if visitor_grant is not None
+                    else f"Acting user refused (uid={acting_uid!r})",
                     status=403,
                 )
 
@@ -893,12 +1000,31 @@ class TuquiRpc(http.Controller):
         )
 
         # ─── Policy gate ───────────────────────────────────────────────────
-        read_only = env["tuqui.oauth.client"].sudo()._is_read_only()
+        # A read-only grant (the website's public user) never writes nor executes,
+        # whatever the connection allows, and reads only the published models.
+        read_only = env["tuqui.oauth.client"].sudo()._is_read_only() or bool(visitor and visitor.read_only)
         allowed, denied_reason = _evaluate_policy(read_only, method, operation_type, is_connection=is_connection)
+        # The public user reads only the published models, and only plain reads of them.
+        if allowed and visitor and visitor.read_only and not visitor._allows_public_model(model_name):
+            allowed, denied_reason = False, "model_not_allowed_for_public"
+        elif allowed and visitor and visitor.read_only and _public_call_refused(env[model_name], method, args, kwargs):
+            allowed, denied_reason = False, "call_not_allowed_for_public"
+        if allowed and visitor and visitor.read_only:
+            # Only the language and the time zone: active_test or the companies widen what Odoo answers.
+            context = {key: value for key, value in context.items() if key in _PUBLIC_CONTEXT_KEYS}
+            if "context" in kwargs:
+                kwargs = {
+                    **kwargs,
+                    "context": {key: value for key, value in kwargs["context"].items() if key in _PUBLIC_CONTEXT_KEYS},
+                }
         if not allowed:
             emit(policy_allowed=False, policy_denied_reason=denied_reason, success=False)
             status = 403 if denied_reason in _POLICY_DENY_403 else 400
-            return _error(denied_reason, f"Call blocked by policy: {denied_reason}", status=status)
+            message = f"Call blocked by policy: {denied_reason}"
+            if denied_reason == "model_not_allowed_for_public":
+                readable = sorted(name for name in visitor._public_models() if name in env)
+                message += f". The public reads only: {', '.join(readable) or 'nothing on this database'}"
+            return _error(denied_reason, message, status=status)
 
         # ─── Dispatch ──────────────────────────────────────────────────────
         if model_name not in env:
@@ -940,6 +1066,9 @@ class TuquiRpc(http.Controller):
         recordset = env[model_name]
         if context:
             recordset = recordset.with_context(**context)
+        if visitor and visitor.read_only and (public_lang := visitor._public_lang()):
+            # The public user keeps the language Odoo was installed in; the visitor reads the site's.
+            recordset = recordset.with_context(lang=public_lang)
 
         started = time.monotonic()
         timeout_ms = _statement_timeout_ms(client_timeout_ms)
