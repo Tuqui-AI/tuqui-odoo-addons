@@ -186,6 +186,28 @@ class TestTuquiRpcGateway(HttpCase):
         resp = self._rpc("res.partner", "action_archive", args=[[new_id]], expect_status=200)
         self.assertTrue(resp.json()["ok"])
 
+    def test_instance_log_names_the_records_a_write_touched(self):
+        """Writes and actions leave a line with method, model and ids; reads leave none."""
+        with self.assertLogs(rpc_module._LOG.name, level="INFO") as logs:
+            new_id = self._rpc("res.partner", "create", args=[{"name": "TC_logged"}], expect_status=200).json()["data"]
+            self._rpc("res.partner", "write", args=[[new_id], {"name": "TC_logged_2"}], expect_status=200)
+            copy_id = self._rpc("res.partner", "copy", args=[[new_id]], expect_status=200).json()["data"][0]
+            self._rpc("res.partner", "action_archive", args=[[new_id, copy_id]], expect_status=200)
+            named_id = self._rpc("res.partner", "name_create", args=["TC_named"], expect_status=200).json()["data"][0]
+            self._rpc("res.partner", "unlink", args=[[copy_id, named_id]], expect_status=200)
+            self._rpc("res.partner", "search_read", args=[[["id", "=", new_id]]], expect_status=200)
+        self.assertEqual(
+            [line.split("tuqui.rpc: ", 1)[1] for line in logs.output if "tuqui.rpc: " in line],
+            [
+                f"create res.partner ids=[{new_id}] count=1",
+                f"write res.partner ids=[{new_id}] count=1",
+                f"copy res.partner ids=[{copy_id}] count=1",
+                f"action_archive res.partner ids=[{new_id}, {copy_id}] count=2",
+                f"name_create res.partner ids=[{named_id}] count=1",
+                f"unlink res.partner ids=[{copy_id}, {named_id}] count=2",
+            ],
+        )
+
     def test_default_mode_blocks_private(self):
         resp = self._rpc("res.partner", "_compute_display_name", args=[[1]], expect_status=403)
         self.assertEqual(resp.json()["error"]["code"], "private_method_blocked")
