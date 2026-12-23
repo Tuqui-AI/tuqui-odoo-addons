@@ -17,6 +17,8 @@ from odoo.tools.json import json_default as odoo_json_default
 from .oauth import verify_access_token
 
 _LOG = logging.getLogger(__name__)
+# Ids per line in the instance log: Tuqui writes up to 200 records per call, so all of them fit.
+_LOGGED_IDS_CAP = 200
 
 # Cost guard for /tuqui/rpc. Every Tuqui caller — the Tuqui chat, MCP / Tuqui
 # Connect, and the insights cron — runs its query SYNCHRONOUSLY inside a shared
@@ -231,6 +233,10 @@ def _dispatch(model, method_name: str, args: list, kwargs: dict):
     invalidate* / dunders upstream with explicit codes; anything that reaches
     here and is still non-public-callable (``init``, ``mapped``, ``new``, …) is
     refused as AccessError → 403 ``access_denied`` (parity with native RPC).
+
+    Returns ``(result, touched_ids)``: the JSON-safe result and the ids of the
+    records the call ran on, or the ones it made (``create``, ``copy``,
+    ``name_create``).
     """
     try:
         method = get_public_method(model, method_name)
@@ -260,10 +266,12 @@ def _dispatch(model, method_name: str, args: list, kwargs: dict):
         recs = recs.with_context(**inner_context)
 
     result = method(recs, *args, **kwargs)
+    touched_ids = recs.ids
 
     # Adapt result to a JSON-safe shape — match what odoo.service.model.call_kw does
     # so Tuqui's CompanionTransport gets the same data shape as JsonRpcTransport.
     if method_name == "create":
+        touched_ids = result.ids
         # @api.model_create_multi keeps original args (no ids pop); args[0] is the vals.
         original_vals = args[0] if args else None
         if isinstance(original_vals, Mapping):
@@ -271,9 +279,13 @@ def _dispatch(model, method_name: str, args: list, kwargs: dict):
         else:
             result = result.ids
     elif isinstance(result, BaseModel):
+        if method_name == "copy":
+            touched_ids = result.ids
         result = result.ids
+    elif method_name == "name_create" and result:
+        touched_ids = [result[0]]
 
-    return result
+    return result, touched_ids
 
 
 # ─── Model name suggestions ──────────────────────────────────────────
@@ -1049,7 +1061,7 @@ class TuquiRpc(http.Controller):
                 # that stops a heavy query from pinning a worker into an OOM,
                 # for every caller: chat, MCP / Tuqui Connect, insights.
                 env.cr.execute("SET LOCAL statement_timeout = %s", (timeout_ms,))
-            result = _dispatch(recordset, method, args, kwargs)
+            result, touched_ids = _dispatch(recordset, method, args, kwargs)
             # Flush now, INSIDE the try. @api.constrains, stored computes and
             # SQL constraints otherwise run at commit — after this handler has
             # returned — where a failure bypasses every except below: Odoo
@@ -1141,5 +1153,14 @@ class TuquiRpc(http.Controller):
 
         duration_ms = int((time.monotonic() - started) * 1000)
         result_count = _result_count(result, method)
+        if operation_type != "read":
+            # The instance log only shows "POST /tuqui/rpc": this line says what Tuqui changed.
+            _LOG.info(
+                "tuqui.rpc: %s %s ids=%s count=%s",
+                method,
+                model_name,
+                touched_ids[:_LOGGED_IDS_CAP],
+                len(touched_ids),
+            )
         emit(policy_allowed=True, success=True, duration_ms=duration_ms, result_count=result_count)
         return _ok(result)
