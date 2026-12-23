@@ -1,4 +1,5 @@
 from . import test_rpc
+from . import test_access_log_retention
 from . import test_activation
 from . import test_disconnect
 from . import test_oauth_client
