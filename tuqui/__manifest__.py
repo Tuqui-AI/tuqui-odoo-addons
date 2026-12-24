@@ -21,6 +21,6 @@
         "views/res_config_settings_views.xml",
     ],
     "installable": True,
-    "application": False,
+    "application": True,
     "auto_install": False,
 }
