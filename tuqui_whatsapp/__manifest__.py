@@ -2,10 +2,16 @@
     "name": "Tuqui Companion - WhatsApp",
     "version": "20.0.1.2.0",
     "category": "Productivity",
-    "summary": "A Tuqui agent answers a WhatsApp number of this Odoo, published from Tuqui, without automation rules.",
+    "summary": (
+        "An AI agent answers your customers on a WhatsApp number of your Odoo. Choose the agent in Tuqui, with no "
+        "automation rules to write: it replies in the same chat, and steps aside for a while when someone on your team replies. "
+        "Requires the free Tuqui Companion module, Odoo's WhatsApp app (Enterprise) and a paid Tuqui plan. "
+        "For Odoo.sh and On-Premise."
+    ),
     "author": "Tuqui-AI",
     "website": "https://tuqui.com",
     "license": "LGPL-3",
+    "images": ["static/description/portada.png"],
     "depends": [
         "tuqui",
         "whatsapp",
