@@ -206,6 +206,17 @@ msgid "Created on"
 msgstr "Creado el"
 
 #. module: tuqui
+#: model_terms:ir.ui.view,arch_db:tuqui.res_config_settings_view_form
+msgid ""
+"If you work with a Tuqui partner, their team acts as this user in this database,\n"
+"                            with the user's permissions. Leave it empty and they cannot work in this Odoo.\n"
+"                            Archiving the user does not end their access."
+msgstr ""
+"Si trabajas con un partner de Tuqui, su equipo actúa en esta base como este "
+"usuario, con sus permisos. Si queda vacío, no puede trabajar en este Odoo. "
+"Archivar al usuario no le corta el acceso."
+
+#. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__read_only
 msgid ""
 "Off by default. When enabled, the per-member path of /tuqui/rpc refuses every "
@@ -526,6 +537,11 @@ msgstr ""
 " a Tuqui el par que se generó junto."
 
 #. module: tuqui
+#: model_terms:ir.ui.view,arch_db:tuqui.res_config_settings_view_form
+msgid "Partner support user"
+msgstr "Usuario de soporte del partner"
+
+#. module: tuqui
 #: model:ir.model.fields.selection,name:tuqui.selection__tuqui_event__state__pending
 msgid "Pending"
 msgstr "Pendiente"
@@ -725,6 +741,17 @@ msgstr ""
 "prueba a Tuqui que la copia salió de esa conexión."
 
 #. module: tuqui
+#: model:ir.model.fields,help:tuqui.field_res_config_settings__tuqui_partner_support_user_id
+msgid ""
+"The user your Tuqui partner's team acts as when it works in this database: "
+"it can see and do what this user can. Leave it empty and your partner cannot"
+" work in this Odoo."
+msgstr ""
+"El usuario con el que trabaja en esta base el equipo de tu partner de Tuqui:"
+" ve y hace lo mismo que ese usuario. Si queda vacío, tu partner no puede "
+"trabajar en este Odoo."
+
+#. module: tuqui
 #. odoo-python
 #: code:addons/tuqui/models/ir_actions_server.py:0
 msgid "This action has no Tuqui agent selected."
@@ -859,6 +886,11 @@ msgstr "Credenciales del cliente OAuth de Tuqui"
 #: model:ir.model,name:tuqui.model_tuqui_event
 msgid "Tuqui Outgoing Event Queue"
 msgstr "Cola de eventos salientes de Tuqui"
+
+#. module: tuqui
+#: model:ir.model.fields,field_description:tuqui.field_res_config_settings__tuqui_partner_support_user_id
+msgid "Tuqui Partner Support User"
+msgstr "Usuario de soporte del partner de Tuqui"
 
 #. module: tuqui
 #: model:ir.model.fields,field_description:tuqui.field_res_config_settings__tuqui_read_only

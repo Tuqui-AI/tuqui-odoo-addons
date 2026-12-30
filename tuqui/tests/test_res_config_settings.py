@@ -6,7 +6,11 @@ flag to the tuqui.oauth.client singleton, and proxy the lifecycle
 actions correctly.
 """
 
-from odoo.tests import TransactionCase, tagged
+from unittest.mock import patch
+
+from odoo.tests import TransactionCase, new_test_user, tagged
+
+from ..controllers.rpc import _resolve_partner_support_user
 
 
 @tagged("post_install", "-at_install", "tuqui")
@@ -61,6 +65,41 @@ class TestTuquiResConfigSettings(TransactionCase):
         settings.tuqui_read_only = True
         settings.set_values()  # must not raise / must not create a client
         self.assertFalse(self.OAuth.search([]))
+
+    def test_partner_support_user_is_who_the_partner_acts_as(self):
+        user = new_test_user(self.env, login="tuqui_support", groups="base.group_user")
+
+        settings = self._settings()
+        settings.tuqui_partner_support_user_id = user
+        settings.set_values()
+        self.assertEqual(_resolve_partner_support_user(self.env), (user, None))
+        self.assertEqual(self._settings().tuqui_partner_support_user_id, user)
+
+        # Emptied, the partner is out of this Odoo.
+        settings = self._settings()
+        settings.tuqui_partner_support_user_id = False
+        settings.set_values()
+        self.assertEqual(_resolve_partner_support_user(self.env)[1], "partner_support_unavailable")
+
+    def test_saving_settings_keeps_an_archived_support_user(self):
+        user = new_test_user(self.env, login="tuqui_support", groups="base.group_user")
+        user.active = False
+        self.env["ir.config_parameter"].sudo().set_param("tuqui.partner_support_uid", user.id)
+
+        self._settings().set_values()
+
+        self.assertEqual(_resolve_partner_support_user(self.env), (user, None))
+
+    def test_saving_another_setting_never_writes_the_support_user(self):
+        params = self.env["ir.config_parameter"].sudo()
+        user = new_test_user(self.env, login="tuqui_support", groups="base.group_user")
+        for value in (False, "abc", str(user.id)):
+            params.set_param("tuqui.partner_support_uid", value)
+            settings = self._settings()
+            with patch.object(type(params), "set_param", autospec=True) as set_param:
+                settings.set_values()
+            written = [call.args[1] for call in set_param.call_args_list]
+            self.assertNotIn("tuqui.partner_support_uid", written)
 
     def test_activate_action_targets_start_route(self):
         settings = self._settings()

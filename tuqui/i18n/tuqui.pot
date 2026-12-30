@@ -196,6 +196,14 @@ msgid "Created on"
 msgstr ""
 
 #. module: tuqui
+#: model_terms:ir.ui.view,arch_db:tuqui.res_config_settings_view_form
+msgid ""
+"If you work with a Tuqui partner, their team acts as this user in this database,\n"
+"                            with the user's permissions. Leave it empty and they cannot work in this Odoo.\n"
+"                            Archiving the user does not end their access."
+msgstr ""
+
+#. module: tuqui
 #: model:ir.model.fields,help:tuqui.field_tuqui_oauth_client__read_only
 msgid ""
 "Off by default. When enabled, the per-member path of /tuqui/rpc refuses every "
@@ -477,6 +485,11 @@ msgid ""
 msgstr ""
 
 #. module: tuqui
+#: model_terms:ir.ui.view,arch_db:tuqui.res_config_settings_view_form
+msgid "Partner support user"
+msgstr ""
+
+#. module: tuqui
 #: model:ir.model.fields.selection,name:tuqui.selection__tuqui_event__state__pending
 msgid "Pending"
 msgstr ""
@@ -653,6 +666,14 @@ msgid ""
 msgstr ""
 
 #. module: tuqui
+#: model:ir.model.fields,help:tuqui.field_res_config_settings__tuqui_partner_support_user_id
+msgid ""
+"The user your Tuqui partner's team acts as when it works in this database: "
+"it can see and do what this user can. Leave it empty and your partner cannot"
+" work in this Odoo."
+msgstr ""
+
+#. module: tuqui
 #. odoo-python
 #: code:addons/tuqui/models/ir_actions_server.py:0
 msgid "This action has no Tuqui agent selected."
@@ -779,6 +800,11 @@ msgstr ""
 #. module: tuqui
 #: model:ir.model,name:tuqui.model_tuqui_event
 msgid "Tuqui Outgoing Event Queue"
+msgstr ""
+
+#. module: tuqui
+#: model:ir.model.fields,field_description:tuqui.field_res_config_settings__tuqui_partner_support_user_id
+msgid "Tuqui Partner Support User"
 msgstr ""
 
 #. module: tuqui
