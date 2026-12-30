@@ -6,6 +6,8 @@ from odoo.exceptions import UserError
 # never drift when a state is added.
 from .tuqui_oauth_client import _STATE_SELECTION
 
+_PARTNER_SUPPORT_PARAM = "tuqui.partner_support_uid"
+
 
 class ResConfigSettings(models.TransientModel):
     """Tuqui block under Settings > General Settings > Integrations.
@@ -51,6 +53,26 @@ class ResConfigSettings(models.TransientModel):
         ),
     )
 
+    tuqui_partner_support_user_id = fields.Many2one(
+        "res.users",
+        string="Tuqui Partner Support User",
+        domain="[('share', '=', False)]",
+        help=(
+            "The user your Tuqui partner's team acts as when it works in this "
+            "database: it can see and do what this user can. Leave it empty and "
+            "your partner cannot work in this Odoo."
+        ),
+    )
+
+    @api.model
+    def _tuqui_partner_support_user(self):
+        """The user in ``tuqui.partner_support_uid``, archived or not; empty when it names none."""
+        raw = self.env["ir.config_parameter"].sudo().get_param(_PARTNER_SUPPORT_PARAM)
+        try:
+            return self.env["res.users"].browse(int(raw)).exists()
+        except (TypeError, ValueError):
+            return self.env["res.users"]
+
     @api.model
     def get_values(self):
         res = super().get_values()
@@ -66,6 +88,7 @@ class ResConfigSettings(models.TransientModel):
             tuqui_access_count_7d=count,
             tuqui_access_summary=summary,
             tuqui_read_only=bool(client.read_only) if client else False,
+            tuqui_partner_support_user_id=self._tuqui_partner_support_user().id,
         )
         return res
 
@@ -77,6 +100,11 @@ class ResConfigSettings(models.TransientModel):
         client = self.env["tuqui.oauth.client"].sudo()._get_singleton()
         if client and client.read_only != self.tuqui_read_only:
             client.write({"read_only": self.tuqui_read_only})
+        # Not a config_parameter field: that writes on every save, and a hosted
+        # database may protect this parameter, so saving any setting would fail.
+        user = self.tuqui_partner_support_user_id
+        if user != self._tuqui_partner_support_user():
+            self.env["ir.config_parameter"].sudo().set_param(_PARTNER_SUPPORT_PARAM, user.id)
 
     # ---------- Actions (thin proxies to the singletons) ----------
 
