@@ -72,6 +72,17 @@
                             Reads still follow each user's own Odoo permissions.
                         </div>
                     </div>
+
+                    <!-- Who the team of the customer's Tuqui partner acts as in this database -->
+                    <div invisible="tuqui_state not in ('active', 'test')" class="mt16">
+                        <label for="tuqui_partner_support_user_id" string="Partner support user"/>
+                        <field name="tuqui_partner_support_user_id" options="{'no_create': True}"/>
+                        <div class="text-muted small mt-1">
+                            If you work with a Tuqui partner, their team acts as this user in this database,
+                            with the user's permissions. Leave it empty and they cannot work in this Odoo.
+                            Archiving the user does not end their access.
+                        </div>
+                    </div>
                 </setting>
             </xpath>
         </field>
